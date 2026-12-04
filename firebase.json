@@ -1,5 +1,6 @@
 {
   "firestore": {
+    "database": "ai-studio-lmteamassessoria-25617f35-6fe1-4498-a5ba-feb41ea9d5c5",
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json"
   },
