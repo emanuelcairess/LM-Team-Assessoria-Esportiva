@@ -178,7 +178,7 @@ export const PrescriberModal: React.FC<PrescriberModalProps> = ({
   // Phone Mask helper (99) 99999-9999
   const handlePhoneChange = (val: string) => {
     const digits = val.replace(/\D/g, '').slice(0, 11);
-    let formatted = '';
+    let formatted: string;
     if (digits.length === 0) formatted = '';
     else if (digits.length <= 2) formatted = `(${digits}`;
     else if (digits.length <= 7) formatted = `(${digits.slice(0, 2)}) ${digits.slice(2)}`;

@@ -1,5 +1,13 @@
 export type UserRole = 'athlete' | 'coach' | 'nutritionist' | 'doctor' | 'admin';
 
+export interface LgpdConsentRecord {
+  version: string;
+  acceptedAt: string;
+  termsVersion: string;
+  privacyVersion: string;
+  healthDataConsent: boolean;
+}
+
 export interface UserProfile {
   id: string; // Firebase Auth UID
   email: string;
@@ -17,6 +25,7 @@ export interface UserProfile {
   cpf?: string;
   bio?: string;
   gender?: string;
+  lgpdConsent?: LgpdConsentRecord;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -34,8 +43,11 @@ export interface AuditLog {
     | 'CHANGE_SELF_PASSWORD'
     | 'DELETE_RECORD'
     | 'TOGGLE_STATUS'
-    | 'UPDATE_USER_ROLE';
-  resource: 'prescriber' | 'athlete' | 'user' | 'prescription';
+    | 'UPDATE_USER_ROLE'
+    | 'LGPD_CONSENT_ACCEPTED'
+    | 'LGPD_DATA_EXPORTED'
+    | 'LGPD_DATA_ANONYMIZED';
+  resource: 'prescriber' | 'athlete' | 'user' | 'prescription' | 'lgpd';
   resourceId: string;
   timestamp: string; // ISO String
   details?: string;
@@ -67,6 +79,9 @@ export interface PrescriberProfile {
   status: 'Ativo' | 'Inativo';
   crm_crn_cref?: string; // Registro de conselho profissional
   bio?: string;
+  assignedAthleteIds?: string[];
+  requiresPasswordChange?: boolean;
+  passwordChangedAt?: string;
   createdAt?: string;
   createdBy?: {
     id: string;
@@ -131,6 +146,12 @@ export interface AthleteProfile {
   coachName: string;
   nutritionistName: string;
   doctorName: string;
+  coachId?: string;
+  nutritionistId?: string;
+  doctorId?: string;
+  assignedPrescriberIds?: string[];
+  requiresPasswordChange?: boolean;
+  passwordChangedAt?: string;
   goal: 'Hipertrofia' | 'Cutting' | 'Manutenção' | 'Recomposição';
   status: 'Ativo' | 'Inativo' | 'Em Avaliação' | 'Fase de Pico';
   currentWeightKg: number;

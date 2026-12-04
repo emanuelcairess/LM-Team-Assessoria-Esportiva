@@ -216,9 +216,10 @@ describe('Isolamento de Planos por Atleta e Usuário Autenticado', () => {
     await Promise.all([promiseAth1, promiseAth2]);
 
     // O plano final exibido DEVE ser estritamente o do Atleta 2, e NÃO o do Atleta 1 (que terminou depois)
-    expect(displayedPlan).not.toBeNull();
-    expect(displayedPlan?.dailyTargetCalories).toBe(2400);
-    expect(displayedPlan?.meals[0].name).toBe('Plano Mariana');
+    const finalPlan = displayedPlan as NutritionPlan | null;
+    expect(finalPlan).not.toBeNull();
+    expect(finalPlan?.dailyTargetCalories).toBe(2400);
+    expect(finalPlan?.meals[0].name).toBe('Plano Mariana');
   });
 });
 

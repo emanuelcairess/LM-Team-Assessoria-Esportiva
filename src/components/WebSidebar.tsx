@@ -61,7 +61,7 @@ export const WebSidebar: React.FC<WebSidebarProps> = ({
   const isLight = theme === 'light';
 
   // Check if current user is allowed to access user maintenance / administration
-  const isUserAdminOrCoach = canAccessAdmin || currentRole === 'admin' || currentRole === 'coach' || (canSwitchRole && (currentRole === 'coach' || currentRole === 'admin'));
+  const isUserAdminOrCoach = canAccessAdmin || currentRole === 'admin' || currentRole === 'coach';
 
   // Standard modules to display in sidebar (excluding coach_admin which is conditionally shown)
   const sidebarItems = NAVIGATION_DESTINATIONS.filter(
@@ -372,7 +372,7 @@ export const WebSidebar: React.FC<WebSidebarProps> = ({
                 ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
                 : 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'
             }`}
-            title="Sincronização com Nuvem e Room"
+            title="Status de Sincronização em Nuvem"
           >
             <div className="flex items-center gap-2 min-w-0">
               {syncStatus.isSyncing ? (
@@ -384,7 +384,13 @@ export const WebSidebar: React.FC<WebSidebarProps> = ({
               )}
               {!isCollapsed && (
                 <span className="truncate">
-                  {syncStatus.isSyncing ? 'Sincronizando...' : syncStatus.cloudProvider}
+                  {syncStatus.isSyncing
+                    ? 'Sincronizando...'
+                    : !syncStatus.isOnline
+                    ? 'Modo Offline'
+                    : syncStatus.pendingCount > 0
+                    ? `${syncStatus.pendingCount} pendente(s)`
+                    : 'Sincronizado'}
                 </span>
               )}
             </div>
@@ -397,7 +403,7 @@ export const WebSidebar: React.FC<WebSidebarProps> = ({
         )}
 
         {/* Quick Utility Icon Grid */}
-        <div className="grid grid-cols-4 gap-1 pt-1">
+        <div className={`grid ${onOpenRoomSchemaModal ? 'grid-cols-4' : 'grid-cols-3'} gap-1 pt-1`}>
           <button
             type="button"
             onClick={() => {

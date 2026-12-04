@@ -96,7 +96,7 @@ export function calculateBmi(
   const bmiNum = Number((weightKg / (heightM * heightM)).toFixed(1));
 
   // Classificação clínica padronizada pela OMS (relação peso/estatura apenas)
-  let classification = 'Eutrofia (Peso adequado)';
+  let classification: string;
   if (bmiNum < 18.5) {
     classification = 'Baixo peso';
   } else if (bmiNum < 25.0) {
@@ -167,9 +167,51 @@ export function isEvaluationApproved(
   return hasProfessional && hasValidationDate;
 }
 
+const IS_PRODUCTION =
+  typeof import.meta !== 'undefined' && Boolean((import.meta as any).env?.PROD);
+
 export class AthleteDataService {
   /**
+   * Atualiza apenas o cache local isolado sem disparar mutação de escrita no Firestore.
+   * Essencial para leituras remotas e check-ins otimistas de atletas (que são somente-leitura em prescrições).
+   */
+  public cacheNutritionPlanLocal(
+    userScope: string,
+    athleteId: string,
+    plan: NutritionPlan
+  ): void {
+    const key = getAthleteStorageKey('nutrition', userScope, athleteId);
+    try {
+      localStorage.setItem(key, JSON.stringify(plan));
+    } catch {}
+  }
+
+  public cacheWorkoutSplitsLocal(
+    userScope: string,
+    athleteId: string,
+    splits: WorkoutSplit[]
+  ): void {
+    const key = getAthleteStorageKey('workouts', userScope, athleteId);
+    try {
+      localStorage.setItem(key, JSON.stringify(splits));
+    } catch {}
+  }
+
+  public cacheSupplementsLocal(
+    userScope: string,
+    athleteId: string,
+    supplements: SupplementItem[]
+  ): void {
+    const key = getAthleteStorageKey('supplements', userScope, athleteId);
+    try {
+      localStorage.setItem(key, JSON.stringify(supplements));
+    } catch {}
+  }
+
+  /**
    * Carrega o plano nutricional do atleta isolado por escopo de usuário.
+   * Prioriza a fonte autoritativa (Firestore) para garantir que prescrições atualizadas
+   * cheguem ao atleta, utilizando o cache local como fallback offline.
    */
   public async loadNutritionPlan(
     userScope: string,
@@ -177,7 +219,16 @@ export class AthleteDataService {
   ): Promise<NutritionPlan> {
     const key = getAthleteStorageKey('nutrition', userScope, athleteId);
 
-    // 1. Tenta carregar do cache local isolado
+    // 1. Prioriza dados autoritativos do Firestore (atualiza somente cache local, sem re-enfileirar escrita)
+    try {
+      const cloudPlan = await syncService.loadNutritionPlanFromFirestore(athleteId);
+      if (cloudPlan && Array.isArray(cloudPlan.meals) && cloudPlan.meals.length > 0) {
+        this.cacheNutritionPlanLocal(userScope, athleteId, cloudPlan);
+        return cloudPlan;
+      }
+    } catch {}
+
+    // 2. Fallback para cache local isolado (modo offline ou antes da sincronização)
     try {
       const saved = localStorage.getItem(key);
       if (saved) {
@@ -188,25 +239,17 @@ export class AthleteDataService {
       }
     } catch {}
 
-    // 2. Tenta carregar do Firestore se conectado
-    try {
-      const cloudPlan = await syncService.loadNutritionPlanFromFirestore(athleteId);
-      if (cloudPlan && Array.isArray(cloudPlan.meals) && cloudPlan.meals.length > 0) {
-        this.saveNutritionPlan(userScope, athleteId, cloudPlan);
-        return cloudPlan;
+    // 3. Fallback para semente demonstrativa APENAS fora de produção (dev/testes)
+    if (!IS_PRODUCTION) {
+      const athleteSeed = ATHLETE_INITIAL_PLANS[athleteId]?.nutritionPlan;
+      if (athleteSeed) {
+        const initial = JSON.parse(JSON.stringify(athleteSeed));
+        this.cacheNutritionPlanLocal(userScope, athleteId, initial);
+        return initial;
       }
-    } catch {}
-
-    // 3. Fallback para semente de dados específica do atleta (se cadastrado)
-    const athleteSeed = ATHLETE_INITIAL_PLANS[athleteId]?.nutritionPlan;
-    if (athleteSeed) {
-      const initial = JSON.parse(JSON.stringify(athleteSeed));
-      this.saveNutritionPlan(userScope, athleteId, initial);
-      return initial;
     }
 
-    // Se o atleta não possui plano cadastrado, retorna estrutura vazia sem inventar dados
-    const emptyPlan: NutritionPlan = {
+    return {
       dailyTargetCalories: 0,
       dailyTargetProteinG: 0,
       dailyTargetCarbsG: 0,
@@ -214,23 +257,18 @@ export class AthleteDataService {
       waterIntakeLiters: 0,
       meals: []
     };
-    return emptyPlan;
   }
 
   /**
-   * Salva o plano nutricional isolado por escopo de usuário e atleta.
+   * Salva o plano nutricional oficial (operação de prescrição) isolado por escopo e enfileira para Firestore.
    */
   public saveNutritionPlan(
     userScope: string,
     athleteId: string,
     plan: NutritionPlan
   ): void {
-    const key = getAthleteStorageKey('nutrition', userScope, athleteId);
-    try {
-      localStorage.setItem(key, JSON.stringify(plan));
-    } catch {}
+    this.cacheNutritionPlanLocal(userScope, athleteId, plan);
 
-    // Enfileira sincronização para Firestore
     syncService.enqueueMutation(
       'prescription_nutrition',
       athleteId,
@@ -241,7 +279,7 @@ export class AthleteDataService {
   }
 
   /**
-   * Carrega os treinos (splits) isolados por escopo de usuário e atleta.
+   * Carrega os treinos (splits) isolados por escopo de usuário e atleta (Firestore-first).
    */
   public async loadWorkoutSplits(
     userScope: string,
@@ -249,7 +287,16 @@ export class AthleteDataService {
   ): Promise<WorkoutSplit[]> {
     const key = getAthleteStorageKey('workouts', userScope, athleteId);
 
-    // 1. Tenta carregar do cache local isolado
+    // 1. Prioriza Firestore sem re-enfileirar escrita
+    try {
+      const cloudSplits = await syncService.loadWorkoutSplitsFromFirestore(athleteId);
+      if (cloudSplits && Array.isArray(cloudSplits) && cloudSplits.length > 0) {
+        this.cacheWorkoutSplitsLocal(userScope, athleteId, cloudSplits);
+        return cloudSplits;
+      }
+    } catch {}
+
+    // 2. Fallback para cache local isolado
     try {
       const saved = localStorage.getItem(key);
       if (saved) {
@@ -260,52 +307,40 @@ export class AthleteDataService {
       }
     } catch {}
 
-    // 2. Tenta carregar do Firestore
-    try {
-      const cloudSplits = await syncService.loadWorkoutSplitsFromFirestore(athleteId);
-      if (cloudSplits && Array.isArray(cloudSplits) && cloudSplits.length > 0) {
-        this.saveWorkoutSplits(userScope, athleteId, cloudSplits);
-        return cloudSplits;
+    // 3. Semente demonstrativa apenas em dev/testes
+    if (!IS_PRODUCTION) {
+      const athleteSeed = ATHLETE_INITIAL_PLANS[athleteId]?.workoutSplits;
+      if (athleteSeed) {
+        const initial = JSON.parse(JSON.stringify(athleteSeed));
+        this.cacheWorkoutSplitsLocal(userScope, athleteId, initial);
+        return initial;
       }
-    } catch {}
-
-    // 3. Fallback para treinos específicos do atleta (se cadastrado)
-    const athleteSeed = ATHLETE_INITIAL_PLANS[athleteId]?.workoutSplits;
-    if (athleteSeed) {
-      const initial = JSON.parse(JSON.stringify(athleteSeed));
-      this.saveWorkoutSplits(userScope, athleteId, initial);
-      return initial;
     }
 
-    // Se o atleta não possui divisão cadastrada, retorna lista vazia
     return [];
   }
 
   /**
-   * Salva as divisões de treino isoladas por escopo de usuário e atleta.
+   * Salva as divisões de treino oficiais (prescrição) e enfileira para Firestore.
    */
   public saveWorkoutSplits(
     userScope: string,
     athleteId: string,
     splits: WorkoutSplit[]
   ): void {
-    const key = getAthleteStorageKey('workouts', userScope, athleteId);
-    try {
-      localStorage.setItem(key, JSON.stringify(splits));
-    } catch {}
+    this.cacheWorkoutSplitsLocal(userScope, athleteId, splits);
 
-    // Enfileira sincronização para Firestore
     syncService.enqueueMutation(
       'prescription_workout',
       athleteId,
-      splits,
+      { splits, athleteId },
       athleteId,
       'UPDATE'
     );
   }
 
   /**
-   * Carrega a prescrição de suplementos isolada por escopo de usuário e atleta.
+   * Carrega a prescrição de suplementos isolada por escopo de usuário e atleta (Firestore-first).
    */
   public async loadSupplements(
     userScope: string,
@@ -313,7 +348,16 @@ export class AthleteDataService {
   ): Promise<SupplementItem[]> {
     const key = getAthleteStorageKey('supplements', userScope, athleteId);
 
-    // 1. Tenta carregar do cache local isolado
+    // 1. Prioriza Firestore sem re-enfileirar escrita
+    try {
+      const cloudSupplements = await syncService.loadSupplementsFromFirestore(athleteId);
+      if (cloudSupplements && Array.isArray(cloudSupplements) && cloudSupplements.length > 0) {
+        this.cacheSupplementsLocal(userScope, athleteId, cloudSupplements);
+        return cloudSupplements;
+      }
+    } catch {}
+
+    // 2. Fallback para cache local isolado
     try {
       const saved = localStorage.getItem(key);
       if (saved) {
@@ -324,48 +368,41 @@ export class AthleteDataService {
       }
     } catch {}
 
-    // 2. Tenta carregar do Firestore
-    try {
-      const cloudSupplements = await syncService.loadSupplementsFromFirestore(athleteId);
-      if (cloudSupplements && Array.isArray(cloudSupplements) && cloudSupplements.length > 0) {
-        this.saveSupplements(userScope, athleteId, cloudSupplements);
-        return cloudSupplements;
+    // 3. Semente demonstrativa apenas em dev/testes
+    if (!IS_PRODUCTION) {
+      const athleteSeed = ATHLETE_INITIAL_PLANS[athleteId]?.supplements;
+      if (athleteSeed) {
+        const initial = JSON.parse(JSON.stringify(athleteSeed));
+        this.cacheSupplementsLocal(userScope, athleteId, initial);
+        return initial;
       }
-    } catch {}
-
-    // 3. Fallback para suplementação específica do atleta (se cadastrado)
-    const athleteSeed = ATHLETE_INITIAL_PLANS[athleteId]?.supplements;
-    if (athleteSeed) {
-      const initial = JSON.parse(JSON.stringify(athleteSeed));
-      this.saveSupplements(userScope, athleteId, initial);
-      return initial;
     }
 
-    // Se o atleta não possui suplementação cadastrada, retorna lista vazia
     return [];
   }
 
   /**
-   * Salva os suplementos isolados por escopo de usuário e atleta.
+   * Salva os suplementos isolados por escopo de usuário e atleta no cache local e enfileira cada item
+   * individualmente para `prescriptions/supplements/athletes/{athleteId}/items/{item.id}`.
    */
   public saveSupplements(
     userScope: string,
     athleteId: string,
     supplements: SupplementItem[]
   ): void {
-    const key = getAthleteStorageKey('supplements', userScope, athleteId);
-    try {
-      localStorage.setItem(key, JSON.stringify(supplements));
-    } catch {}
+    this.cacheSupplementsLocal(userScope, athleteId, supplements);
 
-    // Enfileira sincronização para Firestore
-    syncService.enqueueMutation(
-      'prescription_supplement',
-      athleteId,
-      supplements,
-      athleteId,
-      'UPDATE'
-    );
+    for (const sup of supplements) {
+      if (sup?.id) {
+        syncService.enqueueMutation(
+          'prescription_supplement',
+          sup.id,
+          sup,
+          athleteId,
+          'UPDATE'
+        );
+      }
+    }
   }
 }
 

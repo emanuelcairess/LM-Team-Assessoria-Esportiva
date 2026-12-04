@@ -40,7 +40,7 @@ interface CommandPaletteModalProps {
   theme: 'dark' | 'light';
   onToggleTheme: () => void;
   onOpenReportModal: () => void;
-  onOpenRoomSchemaModal: () => void;
+  onOpenRoomSchemaModal?: () => void;
 }
 
 export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
@@ -75,7 +75,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
 
   if (!isOpen) return null;
 
-  const isUserAdminOrCoach = canAccessAdmin || currentRole === 'admin' || currentRole === 'coach' || (canSwitchRole && (currentRole === 'coach' || currentRole === 'admin'));
+  const isUserAdminOrCoach = canAccessAdmin || currentRole === 'admin' || currentRole === 'coach';
 
   // Build searchable items using shared navigation definitions
   const navigationItems = NAVIGATION_DESTINATIONS.filter((d) =>
@@ -122,16 +122,20 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       color: '#f59e0b',
       action: onToggleTheme
     },
-    {
-      id: 'act-room',
-      type: 'action' as const,
-      label: 'Estrutura do Banco Local Room & Nuvem',
-      category: 'Ações Rápidas',
-      shortcut: 'D',
-      icon: Database,
-      color: '#14b8a6',
-      action: onOpenRoomSchemaModal
-    }
+    ...(onOpenRoomSchemaModal
+      ? [
+          {
+            id: 'act-room',
+            type: 'action' as const,
+            label: 'Estrutura do Banco Local Room & Nuvem',
+            category: 'Ações Rápidas',
+            shortcut: 'D',
+            icon: Database,
+            color: '#14b8a6',
+            action: onOpenRoomSchemaModal
+          }
+        ]
+      : [])
   ];
 
   const athleteActions = canSwitchAthlete

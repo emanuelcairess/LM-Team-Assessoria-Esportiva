@@ -14,17 +14,20 @@ import {
   Image as ImageIcon
 } from 'lucide-react';
 import { compressImageFile, isImageFile } from '../utils/imageCompressor';
+import { uploadImageDataUrl } from '../services/storageService';
+import { auth } from '../lib/firebase';
 import { AvatarCropModal } from './AvatarCropModal';
 import { soundFx } from '../utils/audio';
 
 interface ImageUploaderProps {
   currentImage: string;
-  onImageSelected: (dataUrl: string) => void;
+  onImageSelected: (imageUrl: string) => void;
   presetAvatars?: string[];
   label?: string;
   helperText?: string;
   size?: 'sm' | 'md' | 'lg';
   allowUrlInput?: boolean;
+  storageFolderPath?: string;
 }
 
 export const ImageUploader: React.FC<ImageUploaderProps> = ({
@@ -34,7 +37,8 @@ export const ImageUploader: React.FC<ImageUploaderProps> = ({
   label = 'Foto de Perfil',
   helperText = 'Envie uma foto do seu dispositivo (JPG, PNG, WebP) e ajuste o enquadramento do rosto.',
   size = 'md',
-  allowUrlInput = true
+  allowUrlInput = true,
+  storageFolderPath
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -85,7 +89,6 @@ export const ImageUploader: React.FC<ImageUploaderProps> = ({
     if (files && files[0]) {
       handleFile(files[0]);
     }
-    // Reset file input value to allow selecting the same file again if desired
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
@@ -121,10 +124,25 @@ export const ImageUploader: React.FC<ImageUploaderProps> = ({
     setCustomUrlInput('');
   };
 
-  const handleCropConfirm = (croppedDataUrl: string) => {
+  const handleCropConfirm = async (croppedDataUrl: string) => {
     setIsCropModalOpen(false);
-    onImageSelected(croppedDataUrl);
-    soundFx.playSuccess();
+    setIsProcessing(true);
+    setErrorMessage(null);
+    try {
+      const uid = auth?.currentUser?.uid;
+      const folderPath = storageFolderPath || (uid ? `athletes/${uid}/avatars` : 'athletes/shared/avatars');
+      const uploaded = await uploadImageDataUrl(croppedDataUrl, {
+        folderPath,
+        filePrefix: 'avatar'
+      });
+      onImageSelected(uploaded.url);
+      soundFx.playSuccess();
+    } catch (err: any) {
+      setErrorMessage(err?.message || 'Erro ao enviar imagem.');
+      soundFx.playRestAlert();
+    } finally {
+      setIsProcessing(false);
+    }
   };
 
   const handleOpenCropForCurrent = () => {

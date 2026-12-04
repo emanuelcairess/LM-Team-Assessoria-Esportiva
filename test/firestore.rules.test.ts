@@ -50,7 +50,7 @@ describe('LM Team - Testes de Regras de Segurança do Firestore (Zero-Trust RBAC
         `Erro original: ${err?.message || err}`
       );
     }
-  });
+  }, 30000);
 
   afterAll(async () => {
     if (testEnv) {
@@ -614,6 +614,50 @@ describe('LM Team - Testes de Regras de Segurança do Firestore (Zero-Trust RBAC
       const athlete1Db = testEnv.authenticatedContext('athlete_1_uid', { email: 'atleta1@gmail.com' }).firestore();
 
       await assertFails(athlete1Db.doc('exercises/ex_supino_reto').delete());
+    });
+  });
+
+  // ============================================================================
+  // PILAR 6: HARDENING DE PRODUÇÃO (SENHAS, PII DE PRESCRITORES E TOKENS)
+  // ============================================================================
+  describe('6. Hardening de Produção (Segredos, PII e Reset Tokens)', () => {
+    it('NÃO permite gravar accessPassword, password ou alterar requiresPasswordChange via self-update', async () => {
+      const athlete1Db = testEnv.authenticatedContext('athlete_1_uid', { email: 'atleta1@gmail.com' }).firestore();
+
+      await assertFails(
+        athlete1Db.doc('users/athlete_1_uid').update({
+          accessPassword: 'PlaintextPassword123'
+        })
+      );
+
+      await assertFails(
+        athlete1Db.doc('users/athlete_1_uid').update({
+          requiresPasswordChange: false
+        })
+      );
+
+      await assertFails(
+        athlete1Db.doc('athletes/athlete_1_uid').update({
+          accessPassword: 'PlaintextPassword123'
+        })
+      );
+    });
+
+    it('Atleta NÃO pode listar a coleção completa /prescribers (proteção de PII)', async () => {
+      const athlete1Db = testEnv.authenticatedContext('athlete_1_uid', { email: 'atleta1@gmail.com' }).firestore();
+      await assertFails(athlete1Db.collection('prescribers').get());
+    });
+
+    it('Coleção /password_reset_tokens é estritamente bloqueada para clientes (Admin SDK only)', async () => {
+      const adminDb = testEnv.authenticatedContext('admin_uid', { email: ADMIN_EMAIL }).firestore();
+
+      await assertFails(adminDb.doc('password_reset_tokens/some_hash').get());
+      await assertFails(
+        adminDb.doc('password_reset_tokens/some_hash').set({
+          tokenHash: 'some_hash',
+          email: 'test@lmteam.com'
+        })
+      );
     });
   });
 });

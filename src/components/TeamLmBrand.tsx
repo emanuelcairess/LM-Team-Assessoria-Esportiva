@@ -1,7 +1,7 @@
 import React from 'react';
 
 interface TeamLmBrandProps {
-  size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl';
+  size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl' | 'hero';
   showText?: boolean;
   className?: string;
   animated?: boolean;
@@ -20,10 +20,11 @@ export const TeamLmBrand: React.FC<TeamLmBrandProps> = ({
     md: { icon: 56, textMain: 'text-lg font-black', textSub: 'text-[10px] tracking-widest' },
     lg: { icon: 76, textMain: 'text-2xl font-black', textSub: 'text-xs tracking-widest' },
     xl: { icon: 96, textMain: 'text-3xl font-black', textSub: 'text-sm tracking-widest' },
-    '2xl': { icon: 140, textMain: 'text-4xl font-black', textSub: 'text-base tracking-widest' }
+    '2xl': { icon: 140, textMain: 'text-4xl font-black', textSub: 'text-base tracking-widest' },
+    hero: { icon: 120, textMain: 'text-3xl font-black', textSub: 'text-sm tracking-widest' }
   };
 
-  const dim = dimensions[size];
+  const dim = dimensions[size] || dimensions.md;
 
   return (
     <div className={`inline-flex items-center gap-3 ${className}`}>

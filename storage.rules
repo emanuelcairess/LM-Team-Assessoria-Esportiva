@@ -1,0 +1,63 @@
+rules_version = '2';
+
+// Cloud Storage Security Rules - LM Team Assessoria Esportiva
+// Isolamento estrito por atleta/profissional, limite de 5 MB e apenas imagens.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null && request.auth.uid != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.get('admin', false) == true ||
+        request.auth.token.get('role', '') == 'admin'
+      );
+    }
+
+    function isProfessional() {
+      return isSignedIn() && (
+        isAdmin() ||
+        request.auth.token.get('role', '') in ['coach', 'nutritionist', 'doctor']
+      );
+    }
+
+    function isValidImageUpload() {
+      return request.resource != null &&
+        request.resource.size > 0 &&
+        request.resource.size <= 5 * 1024 * 1024 &&
+        request.resource.contentType.matches('image/(jpeg|jpg|png|webp|gif)');
+    }
+
+    // Avatares e fotos de avaliações antropométricas de atletas
+    match /athletes/{athleteId}/{folder}/{fileName} {
+      allow read: if isSignedIn() && (
+        request.auth.uid == athleteId ||
+        isProfessional()
+      );
+      allow write: if isSignedIn() &&
+        folder in ['avatars', 'assessments'] &&
+        (request.auth.uid == athleteId || isProfessional()) &&
+        isValidImageUpload();
+      allow delete: if isSignedIn() && (
+        request.auth.uid == athleteId || isAdmin()
+      );
+    }
+
+    // Avatares de prescritores / equipe técnica
+    match /prescribers/{prescriberId}/avatars/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && (
+        request.auth.uid == prescriberId || isAdmin() || isProfessional()
+      ) && isValidImageUpload();
+      allow delete: if isSignedIn() && (
+        request.auth.uid == prescriberId || isAdmin()
+      );
+    }
+
+    // Bloqueio padrão global
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

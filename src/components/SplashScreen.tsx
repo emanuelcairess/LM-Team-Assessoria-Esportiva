@@ -73,7 +73,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
           >
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
             <span className={theme === 'light' ? 'text-slate-800' : 'text-slate-200'}>
-              LM Engine v3.0 • One UI 9.0 Liquid Glass
+              LM Team • Plataforma de Alta Performance
             </span>
           </motion.div>
 

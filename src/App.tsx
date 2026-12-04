@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
-  Bell,
   X,
   Sparkles,
   CheckCircle,
@@ -49,6 +48,7 @@ import {
 } from './config/navigation';
 
 // Components
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { Header } from './components/Header';
 import { LiquidNavbar } from './components/LiquidNavbar';
 import { WebSidebar } from './components/WebSidebar';
@@ -57,6 +57,9 @@ import { KeyboardShortcutsModal } from './components/KeyboardShortcutsModal';
 import { RestTimerModal } from './components/RestTimerModal';
 import { SubstitutionModal } from './components/SubstitutionModal';
 import { SplashScreen } from './components/SplashScreen';
+import { ToastNotification } from './components/ToastNotification';
+
+const IS_DEV = import.meta.env.DEV;
 
 // Hooks
 import { useThemeMode } from './hooks/useThemeMode';
@@ -70,6 +73,8 @@ const InstallAppModal = React.lazy(() => import('./components/InstallAppModal').
 const BrandAssetsModal = React.lazy(() => import('./components/BrandAssetsModal').then((m) => ({ default: m.BrandAssetsModal })));
 const ChangePasswordModal = React.lazy(() => import('./components/ChangePasswordModal').then((m) => ({ default: m.ChangePasswordModal })));
 const DirectPasswordResetModal = React.lazy(() => import('./components/DirectPasswordResetModal').then((m) => ({ default: m.DirectPasswordResetModal })));
+const LgpdConsentModal = React.lazy(() => import('./components/LgpdConsentModal').then((m) => ({ default: m.LgpdConsentModal })));
+const LgpdPrivacyModal = React.lazy(() => import('./components/LgpdPrivacyModal').then((m) => ({ default: m.LgpdPrivacyModal })));
 
 import { auth, signOut, onAuthStateChanged, User as FirebaseUser } from './lib/firebase';
 
@@ -165,12 +170,15 @@ export default function App() {
     setCurrentAthlete,
     nutritionPlan,
     setNutritionPlan,
+    setNutritionPlanLocal,
     workoutSplits,
     setWorkoutSplits,
+    setWorkoutSplitsLocal,
     workoutTemplates,
     setWorkoutTemplates,
     supplements,
     setSupplements,
+    setSupplementsLocal,
     isLoadingPlans,
     nutritionSyncState,
     workoutSyncState,
@@ -188,40 +196,11 @@ export default function App() {
     prescriberId: currentPrescriber?.id
   });
 
-  // Initial Sync from Firestore: Load all authoritative credentials on mount
-  useEffect(() => {
-    let isMounted = true;
-    const syncCredentialsFromFirestore = async () => {
-      try {
-        const result = await syncService.initializeAndSyncCredentials(prescribersList, athletesList);
-        if (!isMounted) return;
-
-        if (result.prescribers && result.prescribers.length > 0) {
-          setPrescribersList(result.prescribers);
-          setCurrentPrescriber((prevCurrent) => {
-            const matched = result.prescribers.find((p) => p.id === prevCurrent.id);
-            return matched || prevCurrent;
-          });
-        }
-
-        if (result.athletes && result.athletes.length > 0) {
-          setAthletesList(result.athletes);
-          setCurrentAthlete((prevAth) => {
-            const matched = result.athletes.find((a) => a.id === prevAth.id);
-            return matched || prevAth;
-          });
-        }
-      } catch (err) {
-        console.warn('Initial credentials sync error:', err);
-      }
-    };
-
-    syncCredentialsFromFirestore();
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+  // Stable refs for auth state synchronization without re-subscribing on state updates
+  const athletesListRef = useRef(athletesList);
+  athletesListRef.current = athletesList;
+  const prescribersListRef = useRef(prescribersList);
+  prescribersListRef.current = prescribersList;
 
   // Direct Password Reset Token from Link parameters
   const [directResetParams, setDirectResetParams] = useState<{ token: string; email: string } | null>(null);
@@ -376,6 +355,8 @@ export default function App() {
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState<boolean>(false);
   const [isKeyboardShortcutsOpen, setIsKeyboardShortcutsOpen] = useState<boolean>(false);
   const [isChangePasswordModalOpen, setIsChangePasswordModalOpen] = useState<boolean>(false);
+  const [isLgpdConsentModalOpen, setIsLgpdConsentModalOpen] = useState<boolean>(false);
+  const [isLgpdPrivacyModalOpen, setIsLgpdPrivacyModalOpen] = useState<boolean>(false);
 
   const handleToggleSidebar = () => {
     setIsSidebarCollapsed((prev) => {
@@ -404,8 +385,34 @@ export default function App() {
       setIsInstallAppModalOpen(false);
       setIsBrandAssetsModalOpen(false);
       setIsChangePasswordModalOpen(false);
+      setIsLgpdPrivacyModalOpen(false);
     }
   });
+
+  // Verify LGPD Terms, Privacy & Health Data Consent (Art. 11) upon authentication
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setIsLgpdConsentModalOpen(false);
+      setIsLgpdPrivacyModalOpen(false);
+      return;
+    }
+
+    let cancelled = false;
+    adminService
+      .getLgpdConsentStatus()
+      .then((status) => {
+        if (!cancelled) {
+          setIsLgpdConsentModalOpen(!status.accepted);
+        }
+      })
+      .catch((err) => {
+        console.warn('[LGPD] Unable to verify consent status:', err);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated, firebaseUid]);
 
   // Push / Toast Notification Simulation
   const [activeToast, setActiveToast] = useState<{
@@ -498,20 +505,25 @@ export default function App() {
         setIsAuthenticated(true);
         setFirebaseUid(firebaseUser.uid);
 
-        // Fetch authoritative profile and verified role from backend
+        let authProfile: Awaited<ReturnType<typeof adminService.getAuthoritativeProfile>> = null;
         try {
-          const authProfile = await adminService.getAuthoritativeProfile();
+          authProfile = await adminService.getAuthoritativeProfile();
           if (authProfile) {
-            const isStaff = authProfile.isAdmin || authProfile.role === 'admin' || authProfile.role === 'coach' || authProfile.role === 'nutritionist' || authProfile.role === 'doctor';
+            const isStaff =
+              authProfile.isAdmin ||
+              authProfile.role === 'admin' ||
+              authProfile.role === 'coach' ||
+              authProfile.role === 'nutritionist' ||
+              authProfile.role === 'doctor';
             if (isStaff) {
               setUserSessionType('prescriber');
-              setCurrentRole(authProfile.isAdmin ? 'admin' : 'coach');
+              setCurrentRole(authProfile.isAdmin ? 'admin' : authProfile.role);
               setCurrentPrescriber((prev) => ({
                 ...prev,
-                email: authProfile.email || prev.email,
-                isAdmin: authProfile.isAdmin,
-                isMaster: authProfile.isMaster,
-                firebaseUid: authProfile.uid
+                email: authProfile!.email || prev.email,
+                isAdmin: authProfile!.isAdmin,
+                isMaster: authProfile!.isMaster,
+                firebaseUid: authProfile!.uid
               }));
             } else {
               setUserSessionType('athlete');
@@ -519,7 +531,7 @@ export default function App() {
             }
 
             if (authProfile.athleteId) {
-              const matched = athletesList.find((a) => a.id === authProfile.athleteId);
+              const matched = athletesListRef.current.find((a) => a.id === authProfile!.athleteId);
               if (matched) setCurrentAthlete(matched);
             }
           }
@@ -529,12 +541,19 @@ export default function App() {
 
         // Re-sync credentials and exercises with authenticated permissions
         try {
-          const freshCredentials = await syncService.initializeAndSyncCredentials(prescribersList, athletesList);
+          const freshCredentials = await syncService.initializeAndSyncCredentials(
+            prescribersListRef.current,
+            athletesListRef.current
+          );
           if (freshCredentials.prescribers && freshCredentials.prescribers.length > 0) {
             setPrescribersList(freshCredentials.prescribers);
           }
           if (freshCredentials.athletes && freshCredentials.athletes.length > 0) {
             setAthletesList(freshCredentials.athletes);
+            if (authProfile?.athleteId) {
+              const matchedFresh = freshCredentials.athletes.find((a) => a.id === authProfile!.athleteId);
+              if (matchedFresh) setCurrentAthlete(matchedFresh);
+            }
           }
           const freshExercises = await syncService.initializeAndSyncExercises(INITIAL_EXERCISE_LIBRARY);
           if (freshExercises && freshExercises.length > 0) {
@@ -544,23 +563,25 @@ export default function App() {
           console.warn('Background sync after login:', syncErr);
         }
 
-        // Match athlete by phone if available
         if (firebaseUser.phoneNumber) {
           const digits = firebaseUser.phoneNumber.replace(/\D/g, '');
-          const matched = athletesList.find((a) => (a.phone || '').replace(/\D/g, '').includes(digits.slice(-8)));
+          const matched = athletesListRef.current.find((a) =>
+            (a.phone || '').replace(/\D/g, '').includes(digits.slice(-8))
+          );
           if (matched) {
             setCurrentAthlete(matched);
           }
         }
       } else {
         setIsAuthenticated(false);
+        setFirebaseUid(null);
       }
     });
 
     return () => {
       unsubscribeAuth();
     };
-  }, [athletesList]);
+  }, []);
 
   // Sync Service Event Listener & Online/Offline Auto-Sync Handler
   useEffect(() => {
@@ -889,18 +910,18 @@ export default function App() {
     const updatedHistory = [...currentAthlete.measurementsHistory, newAssessment];
     const updatedAth = {
       ...currentAthlete,
-      currentWeightKg: newAssessment.weightKg,
+      currentWeightKg: newAssessment.weightKg ?? currentAthlete.currentWeightKg,
       measurementsHistory: updatedHistory
     };
 
     setCurrentAthlete(updatedAth);
     setAthletesList((prev) => prev.map((a) => (a.id === updatedAth.id ? updatedAth : a)));
     recordMutation('checkin_anthropometric', currentAthlete.id, newAssessment, 'INSERT');
-    showToast('Reavaliação Salva!', 'Nova ficha antropométrica registrada no Room local e enfileirada para o Firebase Firestore.');
+    showToast('Reavaliação Salva!', 'Nova ficha antropométrica registrada e sincronizada na nuvem.');
   };
 
   const handleToggleMealCompleted = (mealId: string) => {
-    setNutritionPlan((prev) => {
+    setNutritionPlanLocal((prev) => {
       const targetMeal = prev.meals.find((m) => m.id === mealId);
       const isNextCompleted = !targetMeal?.isCompleted;
       recordMutation('checkin_meal', mealId, { mealId, isCompleted: isNextCompleted }, 'UPDATE');
@@ -913,7 +934,6 @@ export default function App() {
 
   const handleUpdateNutritionPlan = (updatedPlan: NutritionPlan) => {
     setNutritionPlan(updatedPlan);
-    recordMutation('prescription_nutrition', 'main-plan', updatedPlan, 'UPDATE');
     showToast(
       'Plano Alimentar Salvo!',
       `Dieta atualizada com ${updatedPlan.dailyTargetCalories} kcal e ${updatedPlan.meals.length} refeições calculadas.`
@@ -921,8 +941,14 @@ export default function App() {
   };
 
   const handleUpdateWorkoutSplits = (updated: WorkoutSplit[]) => {
-    setWorkoutSplits(updated);
-    // Find active completed sets to log
+    const isStaff = currentRole === 'admin' || currentRole === 'coach' || userSessionType === 'prescriber';
+    if (isStaff) {
+      setWorkoutSplits(updated);
+    } else {
+      // Atletas atualizam apenas check-ins locais/subcoleção (prescrições oficiais são somente-leitura)
+      setWorkoutSplitsLocal(updated);
+    }
+
     const activeSplit = updated.find((s) => s.id === workoutSplits[0]?.id) || updated[0];
     if (activeSplit) {
       const completedSets = activeSplit.exercises.flatMap((ex) =>
@@ -998,7 +1024,7 @@ export default function App() {
     newGrams: number,
     newMacros: { p: number; c: number; f: number; kcal: number }
   ) => {
-    setNutritionPlan((prev) => ({
+    const updater = (prev: NutritionPlan): NutritionPlan => ({
       ...prev,
       meals: prev.meals.map((meal) => ({
         ...meal,
@@ -1016,7 +1042,19 @@ export default function App() {
           };
         })
       }))
-    }));
+    });
+
+    const isStaff = currentRole === 'admin' || currentRole === 'nutritionist' || userSessionType === 'prescriber';
+    if (isStaff) {
+      setNutritionPlan(updater);
+    } else {
+      setNutritionPlanLocal(updater);
+      recordMutation('checkin_meal', `sub_${originalFoodId}`, {
+        originalFoodId,
+        substitutedWith: newFoodName,
+        amountGrams: newGrams
+      }, 'UPDATE');
+    }
 
     showToast(
       'Substituição Aplicada com Sucesso!',
@@ -1025,7 +1063,7 @@ export default function App() {
   };
 
   const handleToggleSupplementTaken = (supplementId: string) => {
-    setSupplements((prev) => {
+    setSupplementsLocal((prev) => {
       const target = prev.find((s) => s.id === supplementId);
       const isNextTaken = !target?.isTakenToday;
       recordMutation('checkin_supplement', supplementId, { supplementId, isTaken: isNextTaken }, 'UPDATE');
@@ -1033,9 +1071,9 @@ export default function App() {
     });
   };
 
-  // Supplement & Formula CRUD Handlers for Admins & Prescribers
+  // Supplement & Formula CRUD Handlers for Admins & Prescribers (1 document per supplement item)
   const handleAddSupplement = (newSup: SupplementItem, saveAsTemplateFlag?: boolean) => {
-    setSupplements((prev) => [newSup, ...prev]);
+    setSupplementsLocal((prev) => [newSup, ...prev]);
     recordMutation('prescription_supplement', newSup.id, newSup, 'INSERT');
     showToast(
       'Fórmula Prescrita com Sucesso!',
@@ -1064,7 +1102,7 @@ export default function App() {
   };
 
   const handleUpdateSupplement = (updatedSup: SupplementItem, saveAsTemplateFlag?: boolean) => {
-    setSupplements((prev) =>
+    setSupplementsLocal((prev) =>
       prev.map((s) => (s.id === updatedSup.id ? updatedSup : s))
     );
     recordMutation('prescription_supplement', updatedSup.id, updatedSup, 'UPDATE');
@@ -1096,7 +1134,7 @@ export default function App() {
 
   const handleDeleteSupplement = (supplementId: string) => {
     const target = supplements.find((s) => s.id === supplementId);
-    setSupplements((prev) => prev.filter((s) => s.id !== supplementId));
+    setSupplementsLocal((prev) => prev.filter((s) => s.id !== supplementId));
     recordMutation('prescription_supplement', supplementId, { id: supplementId, operation: 'DELETE' }, 'DELETE');
     showToast(
       'Fórmula Excluída',
@@ -1141,7 +1179,7 @@ export default function App() {
       createdAt: new Date().toISOString()
     };
 
-    setSupplements((prev) => [newSupplement, ...prev]);
+    setSupplementsLocal((prev) => [newSupplement, ...prev]);
     recordMutation('prescription_supplement', newSupplement.id, newSupplement, 'INSERT');
     showToast(
       'Fórmula Aplicada!',
@@ -1244,8 +1282,6 @@ export default function App() {
 
   const handleResetPassword = async (
     userId: string,
-    _newPassword: string,
-    _requiresChange: boolean,
     userType: 'athlete' | 'prescriber'
   ) => {
     if (userType === 'prescriber') {
@@ -1325,7 +1361,7 @@ export default function App() {
         Pular para o conteúdo principal
       </a>
 
-      {/* Desktop & Tablet Web Sidebar Navigation (Collapsible, One UI 9.0 inspired) */}
+      {/* Desktop & Tablet Web Sidebar Navigation */}
       <WebSidebar
         activeModule={activeModule}
         onSelectModule={handleSelectModule}
@@ -1337,8 +1373,8 @@ export default function App() {
         onToggleCollapse={handleToggleSidebar}
         onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
         onOpenReportModal={() => setIsPdfReportOpen(true)}
-        onOpenRoomSchemaModal={() => setIsRoomSchemaModalOpen(true)}
-        onOpenBrandAssetsModal={() => setIsBrandAssetsModalOpen(true)}
+        onOpenRoomSchemaModal={IS_DEV ? () => setIsRoomSchemaModalOpen(true) : undefined}
+        onOpenBrandAssetsModal={IS_DEV ? () => setIsBrandAssetsModalOpen(true) : undefined}
         onOpenKeyboardShortcuts={() => setIsKeyboardShortcutsOpen(true)}
         theme={theme}
         onToggleTheme={handleToggleTheme}
@@ -1360,7 +1396,7 @@ export default function App() {
           athletesList={athletesList}
           onSelectAthlete={handleSelectAthlete}
           onOpenReportModal={() => setIsPdfReportOpen(true)}
-          onOpenRoomSchemaModal={() => setIsRoomSchemaModalOpen(true)}
+          onOpenRoomSchemaModal={IS_DEV ? () => setIsRoomSchemaModalOpen(true) : undefined}
           onOpenInstallAppModal={() => setIsInstallAppModalOpen(true)}
           onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
           onOpenKeyboardShortcuts={() => setIsKeyboardShortcutsOpen(true)}
@@ -1373,9 +1409,10 @@ export default function App() {
           }
           syncStatus={syncStatus}
           onTriggerSync={handleTriggerSync}
-          onToggleOnlineMode={handleToggleOnlineMode}
+          onToggleOnlineMode={IS_DEV ? handleToggleOnlineMode : undefined}
           onLogout={handleLogout}
           onOpenChangePassword={() => setIsChangePasswordModalOpen(true)}
+          onOpenLgpdModal={() => setIsLgpdPrivacyModalOpen(true)}
           theme={theme}
           onToggleTheme={handleToggleTheme}
         />
@@ -1397,9 +1434,10 @@ export default function App() {
               <div className="w-3 h-3 rounded-full border-2 border-blue-400 border-t-transparent animate-spin" />
               <span>Sincronizando planos e protocolos de {currentAthlete.name}...</span>
             </div>
-            <span className="text-[10px] text-blue-400/70 hidden sm:inline">Room DB • Firestore Scoped</span>
+            <span className="text-[10px] text-blue-400/70 hidden sm:inline">Sincronização Segura em Nuvem</span>
           </div>
         )}
+        <ErrorBoundary inline resetKey={activeModule} moduleLabel={activeModule}>
         <React.Suspense fallback={<ViewSuspenseFallback />}>
         <AnimatePresence mode="wait">
           {activeModule === 'dashboard' && (
@@ -1587,11 +1625,13 @@ export default function App() {
                 onDeletePrescriber={handleDeletePrescriber}
                 onTogglePrescriberStatus={handleTogglePrescriberStatus}
                 onResetPassword={handleResetPassword}
+                onOpenLgpdModal={() => setIsLgpdPrivacyModalOpen(true)}
               />
             </motion.div>
           )}
         </AnimatePresence>
         </React.Suspense>
+        </ErrorBoundary>
       </main>
       </div>
 
@@ -1617,7 +1657,7 @@ export default function App() {
         theme={theme}
         onToggleTheme={handleToggleTheme}
         onOpenReportModal={() => setIsPdfReportOpen(true)}
-        onOpenRoomSchemaModal={() => setIsRoomSchemaModalOpen(true)}
+        onOpenRoomSchemaModal={IS_DEV ? () => setIsRoomSchemaModalOpen(true) : undefined}
       />
 
       {/* Keyboard Shortcuts Modal (?) */}
@@ -1652,14 +1692,16 @@ export default function App() {
           athlete={currentAthlete}
         />
 
-        {/* Room Database Architecture & Kotlin Entities Modal */}
-        <RoomSchemaModal
-          isOpen={isRoomSchemaModalOpen}
-          onClose={() => setIsRoomSchemaModalOpen(false)}
-          syncStatus={syncStatus}
-          onTriggerSync={handleTriggerSync}
-          onToggleOnlineMode={handleToggleOnlineMode}
-        />
+        {/* Room Database Architecture & Kotlin Entities Modal (Development Only) */}
+        {IS_DEV && (
+          <RoomSchemaModal
+            isOpen={isRoomSchemaModalOpen}
+            onClose={() => setIsRoomSchemaModalOpen(false)}
+            syncStatus={syncStatus}
+            onTriggerSync={handleTriggerSync}
+            onToggleOnlineMode={handleToggleOnlineMode}
+          />
+        )}
 
         {/* PWA Install on Phone Modal */}
         <InstallAppModal
@@ -1669,12 +1711,14 @@ export default function App() {
           onInstallClick={handleInstallAppClick}
         />
 
-        {/* Official Design System & Brand Assets Modal */}
-        <BrandAssetsModal
-          isOpen={isBrandAssetsModalOpen}
-          onClose={() => setIsBrandAssetsModalOpen(false)}
-          theme={theme}
-        />
+        {/* Official Design System & Brand Assets Modal (Development Only) */}
+        {IS_DEV && (
+          <BrandAssetsModal
+            isOpen={isBrandAssetsModalOpen}
+            onClose={() => setIsBrandAssetsModalOpen(false)}
+            theme={theme}
+          />
+        )}
 
         {/* Self-Service Change Password Modal for Current User */}
         <ChangePasswordModal
@@ -1682,48 +1726,58 @@ export default function App() {
           onClose={() => setIsChangePasswordModalOpen(false)}
           currentUser={userSessionType === 'prescriber' ? currentPrescriber : currentAthlete}
           userType={userSessionType === 'prescriber' ? (currentPrescriber.isAdmin ? 'admin' : 'prescriber') : 'athlete'}
-          onSuccess={(newPassword) => {
+          onSuccess={() => {
             showToast(
               'Senha Atualizada',
               'Sua nova senha de acesso foi salva e atualizada com sucesso!'
             );
+            const changedAt = new Date().toISOString();
             if (userSessionType === 'prescriber') {
-              setCurrentPrescriber((prev) => ({
-                ...prev,
-                password: newPassword,
-                requiresPasswordChange: false
-              }));
+              setCurrentPrescriber((prev) => {
+                const updated: any = {
+                  ...prev,
+                  requiresPasswordChange: false,
+                  passwordChangedAt: changedAt
+                };
+                delete updated.password;
+                delete updated.accessPassword;
+                return updated;
+              });
               setPrescribersList((prevList) =>
-                prevList.map((p) =>
-                  p.id === currentPrescriber.id
-                    ? { ...p, password: newPassword, requiresPasswordChange: false }
-                    : p
-                )
+                prevList.map((p) => {
+                  if (p.id !== currentPrescriber.id) return p;
+                  const updated: any = {
+                    ...p,
+                    requiresPasswordChange: false,
+                    passwordChangedAt: changedAt
+                  };
+                  delete updated.password;
+                  delete updated.accessPassword;
+                  return updated;
+                })
               );
             } else {
               setCurrentAthlete((prev) => {
-                const updated = {
+                const updated: any = {
                   ...prev,
                   requiresPasswordChange: false,
-                  passwordChangedAt: new Date().toISOString()
+                  passwordChangedAt: changedAt
                 };
-                delete (updated as any).password;
-                delete (updated as any).accessPassword;
+                delete updated.password;
+                delete updated.accessPassword;
                 return updated;
               });
               setAthletesList((prevList) =>
                 prevList.map((a) => {
-                  if (a.id === currentAthlete.id) {
-                    const updated = {
-                      ...a,
-                      requiresPasswordChange: false,
-                      passwordChangedAt: new Date().toISOString()
-                    };
-                    delete (updated as any).password;
-                    delete (updated as any).accessPassword;
-                    return updated;
-                  }
-                  return a;
+                  if (a.id !== currentAthlete.id) return a;
+                  const updated: any = {
+                    ...a,
+                    requiresPasswordChange: false,
+                    passwordChangedAt: changedAt
+                  };
+                  delete updated.password;
+                  delete updated.accessPassword;
+                  return updated;
                 })
               );
             }
@@ -1759,40 +1813,54 @@ export default function App() {
             }}
           />
         )}
+
+        {/* LGPD Mandatory Consent Gate on First Access */}
+        <LgpdConsentModal
+          isOpen={isLgpdConsentModalOpen}
+          userName={userSessionType === 'prescriber' ? currentPrescriber.name : currentAthlete.name}
+          onAccept={async () => {
+            const res = await adminService.acceptLgpdConsent();
+            if (!res.success) {
+              throw new Error(res.error || 'Falha ao registrar consentimento.');
+            }
+            setIsLgpdConsentModalOpen(false);
+            showToast('Consentimento LGPD Registrado', 'Aceite dos termos e dados sensíveis salvo com sucesso.');
+          }}
+          onDeclineLogout={() => {
+            setIsLgpdConsentModalOpen(false);
+            handleLogout();
+          }}
+        />
+
+        {/* LGPD Data Portability & Admin Anonymization Modal */}
+        <LgpdPrivacyModal
+          isOpen={isLgpdPrivacyModalOpen}
+          onClose={() => setIsLgpdPrivacyModalOpen(false)}
+          currentUserUid={firebaseUid || (userSessionType === 'prescriber' ? currentPrescriber.id : currentAthlete.id)}
+          currentUserName={userSessionType === 'prescriber' ? currentPrescriber.name : currentAthlete.name}
+          isAdmin={currentRole === 'admin' || Boolean(currentPrescriber?.isAdmin)}
+          athletesList={athletesList}
+          prescribersList={prescribersList}
+          onExportData={(subjectUid) => adminService.exportLgpdData(subjectUid)}
+          onAnonymizeUser={async (targetUid, reason) => {
+            const res = await adminService.anonymizeUserLgpd(targetUid, reason);
+            if (res.success) {
+              showToast('Anonimização LGPD Concluída', `Dados pessoais do titular ${targetUid} removidos conforme Art. 18.`);
+            }
+            return res;
+          }}
+        />
       </React.Suspense>
 
-      {/* Startup & Transitions Splash Screen (One UI 9.0) */}
+      {/* Startup & Transitions Splash Screen */}
       <SplashScreen
         isLoading={isInitialLoading}
         onFinish={() => setIsInitialLoading(false)}
         theme={theme}
       />
 
-      {/* Push Notification Simulator Toast */}
-      <AnimatePresence>
-        {activeToast && (
-          <motion.div
-            initial={{ opacity: 0, y: -20, scale: 0.95 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -20, scale: 0.95 }}
-            className="fixed top-16 right-4 z-50 max-w-sm w-full p-4 rounded-3xl liquid-glass border border-indigo-500/40 shadow-2xl backdrop-blur-2xl flex items-start gap-3"
-          >
-            <div className="p-2.5 rounded-2xl bg-indigo-600/30 text-indigo-300 border border-indigo-500/40 shrink-0">
-              <Bell className="w-5 h-5 animate-bounce" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <h4 className="text-xs font-bold text-white leading-tight">{activeToast.title}</h4>
-              <p className="text-[11px] text-slate-300 mt-0.5 leading-relaxed">{activeToast.message}</p>
-            </div>
-            <button
-              onClick={() => setActiveToast(null)}
-              className="p-1 rounded-full text-slate-400 hover:text-white"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* Notification Toast */}
+      <ToastNotification toast={activeToast} onDismiss={() => setActiveToast(null)} />
     </div>
   );
 }

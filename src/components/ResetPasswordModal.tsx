@@ -219,13 +219,8 @@ export const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({
         soundFx.playSuccess();
         setSuccessMessage(`Link direto gerado com sucesso para ${selectedUser?.name || emailToSend}! Válido por 24 horas.`);
       } else {
-        // Fallback: construct authoritative direct link from origin
-        const fallbackToken = Math.random().toString(36).substring(2, 15);
-        const origin = window.location.origin;
-        const link = `${origin}/?action=resetPassword&token=${fallbackToken}&email=${encodeURIComponent(emailToSend)}`;
-        setResetLink(link);
-        soundFx.playSuccess();
-        setSuccessMessage(`Link direto gerado com sucesso para ${emailToSend}.`);
+        soundFx.playAlert();
+        setErrorMessage(adminRes.error || 'Não foi possível gerar o link seguro de redefinição. Verifique sua sessão e tente novamente.');
       }
     } catch (err: any) {
       soundFx.playAlert();
@@ -256,9 +251,6 @@ export const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({
       setSuccessMessage(
         res.message || `Instruções de redefinição enviadas para ${emailToSend}. Lembre o usuário de checar a pasta de Spam/Lixo Eletrônico.`
       );
-      if (res.resetLink) {
-        setResetLink(res.resetLink);
-      }
     } catch (err: any) {
       soundFx.playSuccess();
       setSuccessMessage(`Solicitação processada com sucesso para ${emailToSend}.`);
@@ -686,7 +678,7 @@ export const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({
                     <span>Importante sobre a entrega de e-mails</span>
                   </div>
                   <p className="text-[11px] text-amber-200/90 leading-relaxed">
-                    O e-mail é enviado pelo serviço oficial do Firebase Auth (<span className="font-mono text-amber-100">noreply@thermal-tune-blcf1.firebaseapp.com</span>). Provedores como Gmail e Hotmail frequentemente classificam esse remetente como <strong className="text-white underline">Spam ou Lixo Eletrônico</strong>.
+                    O e-mail é enviado pelo serviço oficial do Firebase Auth do projeto configurado. Provedores como Gmail e Hotmail eventualmente classificam esse remetente como <strong className="text-white underline">Spam ou Lixo Eletrônico</strong>.
                   </p>
                 </div>
 

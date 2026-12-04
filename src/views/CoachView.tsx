@@ -85,10 +85,9 @@ interface CoachViewProps {
   currentRole?: import('../types').UserRole;
   onResetPassword?: (
     userId: string,
-    newPassword: string,
-    requiresChange: boolean,
     userType: 'athlete' | 'prescriber'
   ) => void;
+  onOpenLgpdModal?: () => void;
 }
 
 export const CoachView: React.FC<CoachViewProps> = ({
@@ -115,7 +114,8 @@ export const CoachView: React.FC<CoachViewProps> = ({
   onUpdatePrescriber,
   onDeletePrescriber,
   onTogglePrescriberStatus,
-  onResetPassword
+  onResetPassword,
+  onOpenLgpdModal
 }) => {
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedGoalFilter, setSelectedGoalFilter] = useState<string>('todos');
@@ -448,6 +448,20 @@ export const CoachView: React.FC<CoachViewProps> = ({
                 >
                   <ShieldCheck className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
                   <span className="hidden sm:inline">Auditoria</span>
+                </button>
+              )}
+
+              {isCurrentUserAdmin && onOpenLgpdModal && (
+                <button
+                  onClick={() => {
+                    soundFx.playClick();
+                    onOpenLgpdModal();
+                  }}
+                  className="px-3.5 py-2.5 rounded-2xl bg-emerald-100 hover:bg-emerald-200 dark:bg-slate-800/80 dark:hover:bg-slate-700/80 text-emerald-900 dark:text-emerald-300 text-xs font-bold border border-emerald-300 dark:border-emerald-500/30 shadow-lg transition flex items-center gap-1.5"
+                  title="Conformidade LGPD: Portabilidade e Anonimização de Titulares"
+                >
+                  <Shield className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <span className="hidden sm:inline">LGPD</span>
                 </button>
               )}
             </div>
@@ -1488,14 +1502,9 @@ export const CoachView: React.FC<CoachViewProps> = ({
             athletesList={athletesList}
             prescribersList={prescribersList}
             onClose={() => setResetPasswordTarget(null)}
-            onConfirmReset={(newPassword, requiresChange) => {
-              if (onResetPassword && resetPasswordTarget) {
-                onResetPassword(
-                  resetPasswordTarget.id,
-                  newPassword,
-                  requiresChange,
-                  resetPasswordTarget.type
-                );
+            onConfirmReset={(userId, userType) => {
+              if (onResetPassword) {
+                onResetPassword(userId, userType);
               }
             }}
           />

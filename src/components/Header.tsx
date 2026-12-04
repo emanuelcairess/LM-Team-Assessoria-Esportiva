@@ -58,6 +58,7 @@ interface HeaderProps {
   onToggleOnlineMode?: () => void;
   onLogout?: () => void;
   onOpenChangePassword?: () => void;
+  onOpenLgpdModal?: () => void;
   theme?: 'dark' | 'light';
   onToggleTheme?: () => void;
 }
@@ -128,6 +129,7 @@ export const Header: React.FC<HeaderProps> = ({
   onToggleOnlineMode,
   onLogout,
   onOpenChangePassword,
+  onOpenLgpdModal,
   theme = 'dark',
   onToggleTheme
 }) => {
@@ -223,10 +225,10 @@ export const Header: React.FC<HeaderProps> = ({
               }`}
               title={
                 !syncStatus.isOnline
-                  ? 'Modo Offline: Check-ins salvos no Room local. Clique para sincronizar.'
+                  ? 'Modo Offline: Alterações salvas localmente. Clique para sincronizar.'
                   : syncStatus.pendingCount > 0
-                  ? `${syncStatus.pendingCount} mutações pendentes na sync_queue. Clique para sincronizar.`
-                  : `Online (${syncStatus.cloudProvider}): Room e Nuvem sincronizados.`
+                  ? `${syncStatus.pendingCount} alterações pendentes de envio. Clique para sincronizar.`
+                  : 'Sincronizado com a nuvem.'
               }
             >
               {syncStatus.isSyncing ? (
@@ -240,10 +242,10 @@ export const Header: React.FC<HeaderProps> = ({
                 {syncStatus.isSyncing
                   ? 'Sincronizando...'
                   : !syncStatus.isOnline
-                  ? 'Offline (Room)'
+                  ? 'Offline'
                   : syncStatus.pendingCount > 0
                   ? `${syncStatus.pendingCount} na Fila`
-                  : syncStatus.cloudProvider}
+                  : 'Sincronizado'}
               </span>
               {syncStatus.pendingCount > 0 && !syncStatus.isSyncing && (
                 <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping" />
@@ -591,13 +593,27 @@ export const Header: React.FC<HeaderProps> = ({
                       ) : (
                         <WifiOff className="w-4 h-4 text-amber-400 shrink-0" />
                       )}
-                      <span>{syncStatus.isOnline ? 'Sincronizar Nuvem' : 'Modo Offline (Room)'}</span>
+                      <span>{syncStatus.isOnline ? 'Sincronizar Nuvem' : 'Modo Offline'}</span>
                     </div>
                     {syncStatus.pendingCount > 0 && (
                       <span className="px-1.5 py-0.5 rounded-full text-[9px] bg-amber-500/20 text-amber-300 border border-amber-500/30">
                         {syncStatus.pendingCount}
                       </span>
                     )}
+                  </button>
+                )}
+
+                {onOpenLgpdModal && (
+                  <button
+                    onClick={() => {
+                      soundFx.playClick();
+                      setShowQuickMenu(false);
+                      onOpenLgpdModal();
+                    }}
+                    className="w-full flex items-center gap-2.5 p-2 rounded-xl text-left text-xs font-semibold text-cyan-300 hover:bg-white/5 transition"
+                  >
+                    <ShieldCheck className="w-4 h-4 text-cyan-400 shrink-0" />
+                    <span>Privacidade &amp; Meus Dados (LGPD)</span>
                   </button>
                 )}
 

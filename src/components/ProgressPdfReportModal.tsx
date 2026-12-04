@@ -54,6 +54,15 @@ export const ProgressPdfReportModal: React.FC<ProgressPdfReportModalProps> = ({
     ? [initialData, latestData]
     : history;
 
+  const calcFieldDelta = (latest?: number, initial?: number): number | null =>
+    latest !== undefined && initial !== undefined ? Number((latest - initial).toFixed(1)) : null;
+
+  const formatSignedDelta = (val: number | null, unit = ''): string => {
+    if (val === null) return '—';
+    const prefix = val > 0 ? `+${val}` : `${val}`;
+    return unit ? `${prefix} ${unit}` : prefix;
+  };
+
   // Key Deltas sem preencher medições ausentes com dados fictícios
   const totalWeightDelta = (latestData.weightKg && initialData.weightKg)
     ? Number((latestData.weightKg - initialData.weightKg).toFixed(1))
@@ -101,11 +110,11 @@ export const ProgressPdfReportModal: React.FC<ProgressPdfReportModalProps> = ({
       `Categoria: ${athlete.category} | Objetivo: ${athlete.goal}\n` +
       `Período: ${new Date(initialData.date).toLocaleDateString('pt-BR')} a ${new Date(latestData.date).toLocaleDateString('pt-BR')}\n` +
       `-----------------------------\n` +
-      `• Peso Inicial: ${initialData.weightKg} kg ➔ Atual: ${latestData.weightKg} kg (${totalWeightDelta >= 0 ? '+' : ''}${totalWeightDelta} kg)\n` +
-      `• % Gordura: ${initialData.bodyFatPercentage}% ➔ ${latestData.bodyFatPercentage}% (${totalFatDelta}%)\n` +
-      `• Massa Magra: ${initialData.muscleMassKg} kg ➔ ${latestData.muscleMassKg} kg (+${totalMuscleDelta} kg)\n` +
-      `• Cintura: ${initialData.waistCm} cm ➔ ${latestData.waistCm} cm (${totalWaistDelta} cm)\n` +
-      `• Braço D: ${initialData.rightArmCm} cm ➔ ${latestData.rightArmCm} cm (+${totalArmDelta} cm)\n` +
+      `• Peso Inicial: ${initialData.weightKg ?? '—'} kg ➔ Atual: ${latestData.weightKg ?? '—'} kg (${formatSignedDelta(totalWeightDelta, 'kg')})\n` +
+      `• % Gordura: ${initialData.bodyFatPercentage ?? '—'}% ➔ ${latestData.bodyFatPercentage ?? '—'}% (${formatSignedDelta(totalFatDelta, '%')})\n` +
+      `• Massa Magra: ${initialData.muscleMassKg ?? '—'} kg ➔ ${latestData.muscleMassKg ?? '—'} kg (${formatSignedDelta(totalMuscleDelta, 'kg')})\n` +
+      `• Cintura: ${initialData.waistCm ?? '—'} cm ➔ ${latestData.waistCm ?? '—'} cm (${formatSignedDelta(totalWaistDelta, 'cm')})\n` +
+      `• Braço D: ${initialData.rightArmCm ?? '—'} cm ➔ ${latestData.rightArmCm ?? '—'} cm (${formatSignedDelta(totalArmDelta, 'cm')})\n` +
       `• Taxa de Adesão: ${athlete.adherencePercentage}%\n` +
       `-----------------------------\n` +
       `Head Coach: ${athlete.coachName}\n` +
@@ -332,50 +341,50 @@ export const ProgressPdfReportModal: React.FC<ProgressPdfReportModalProps> = ({
               <div className="p-3 rounded-2xl bg-white/5 border border-white/10 text-center print:bg-white print:border-slate-300 print:text-black">
                 <span className="text-[9px] uppercase font-bold text-slate-400 print:text-slate-600">Peso Corporal</span>
                 <p className="text-base sm:text-lg font-black text-white mt-0.5 print:text-black">
-                  {initialData.weightKg} ➔ {latestData.weightKg} kg
+                  {initialData.weightKg ?? '—'} ➔ {latestData.weightKg ?? '—'} kg
                 </p>
-                <span className={`text-[11px] font-black ${totalWeightDelta >= 0 ? 'text-emerald-400 print:text-emerald-700' : 'text-amber-400 print:text-amber-700'}`}>
-                  {totalWeightDelta >= 0 ? `+${totalWeightDelta}` : totalWeightDelta} kg
+                <span className={`text-[11px] font-black ${(totalWeightDelta ?? 0) >= 0 ? 'text-emerald-400 print:text-emerald-700' : 'text-amber-400 print:text-amber-700'}`}>
+                  {formatSignedDelta(totalWeightDelta, 'kg')}
                 </span>
               </div>
 
               <div className="p-3 rounded-2xl bg-white/5 border border-emerald-500/20 text-center print:bg-white print:border-slate-300 print:text-black">
                 <span className="text-[9px] uppercase font-bold text-slate-400 print:text-slate-600">% Gordura (BF)</span>
                 <p className="text-base sm:text-lg font-black text-white mt-0.5 print:text-black">
-                  {initialData.bodyFatPercentage}% ➔ {latestData.bodyFatPercentage}%
+                  {initialData.bodyFatPercentage ?? '—'}% ➔ {latestData.bodyFatPercentage ?? '—'}%
                 </p>
                 <span className="text-[11px] font-black text-emerald-400 print:text-emerald-700">
-                  {totalFatDelta}%
+                  {formatSignedDelta(totalFatDelta, '%')}
                 </span>
               </div>
 
               <div className="p-3 rounded-2xl bg-white/5 border border-emerald-500/20 text-center print:bg-white print:border-slate-300 print:text-black">
                 <span className="text-[9px] uppercase font-bold text-slate-400 print:text-slate-600">Massa Magra</span>
                 <p className="text-base sm:text-lg font-black text-white mt-0.5 print:text-black">
-                  {initialData.muscleMassKg} ➔ {latestData.muscleMassKg} kg
+                  {initialData.muscleMassKg ?? '—'} ➔ {latestData.muscleMassKg ?? '—'} kg
                 </p>
                 <span className="text-[11px] font-black text-emerald-400 print:text-emerald-700">
-                  +{totalMuscleDelta} kg
+                  {formatSignedDelta(totalMuscleDelta, 'kg')}
                 </span>
               </div>
 
               <div className="p-3 rounded-2xl bg-white/5 border border-white/10 text-center print:bg-white print:border-slate-300 print:text-black">
                 <span className="text-[9px] uppercase font-bold text-slate-400 print:text-slate-600">Cintura</span>
                 <p className="text-base sm:text-lg font-black text-white mt-0.5 print:text-black">
-                  {initialData.waistCm} ➔ {latestData.waistCm} cm
+                  {initialData.waistCm ?? '—'} ➔ {latestData.waistCm ?? '—'} cm
                 </p>
                 <span className="text-[11px] font-black text-emerald-400 print:text-emerald-700">
-                  {totalWaistDelta} cm
+                  {formatSignedDelta(totalWaistDelta, 'cm')}
                 </span>
               </div>
 
               <div className="p-3 rounded-2xl bg-white/5 border border-white/10 text-center print:bg-white print:border-slate-300 print:text-black">
                 <span className="text-[9px] uppercase font-bold text-slate-400 print:text-slate-600">Braço Direito</span>
                 <p className="text-base sm:text-lg font-black text-white mt-0.5 print:text-black">
-                  {initialData.rightArmCm} ➔ {latestData.rightArmCm} cm
+                  {initialData.rightArmCm ?? '—'} ➔ {latestData.rightArmCm ?? '—'} cm
                 </p>
                 <span className="text-[11px] font-black text-emerald-400 print:text-emerald-700">
-                  +{totalArmDelta} cm
+                  {formatSignedDelta(totalArmDelta, 'cm')}
                 </span>
               </div>
 
@@ -434,7 +443,10 @@ export const ProgressPdfReportModal: React.FC<ProgressPdfReportModalProps> = ({
                   <tbody className="divide-y divide-white/5 print:divide-slate-200">
                     {displayedHistory.map((row, idx) => {
                       const prevRow = idx > 0 ? displayedHistory[idx - 1] : row;
-                      const stepDelta = idx > 0 ? Number((row.weightKg - prevRow.weightKg).toFixed(1)) : 0;
+                      const stepDelta =
+                        idx > 0 && row.weightKg !== undefined && prevRow.weightKg !== undefined
+                          ? Number((row.weightKg - prevRow.weightKg).toFixed(1))
+                          : 0;
                       const isLatest = idx === displayedHistory.length - 1;
 
                       return (
@@ -510,22 +522,28 @@ export const ProgressPdfReportModal: React.FC<ProgressPdfReportModalProps> = ({
                     Progressão Ponderal do Ciclo:
                   </span>
                   <span className="font-mono text-[11px]">
-                    {initialData.weightKg} kg ➔ {latestData.weightKg} kg (Meta: {athlete.targetWeightKg} kg)
+                    {initialData.weightKg ?? '—'} kg ➔ {latestData.weightKg ?? '—'} kg (Meta: {athlete.targetWeightKg} kg)
                   </span>
                 </div>
                 <div className="relative w-full h-3 rounded-full bg-slate-800 print:bg-slate-200 overflow-hidden">
                   <div
                     className="h-full rounded-full bg-gradient-to-r from-orange-500 via-amber-500 to-emerald-400 print:bg-orange-600"
                     style={{
-                      width: `${Math.min(
-                        100,
-                        Math.max(
-                          15,
-                          ((latestData.weightKg - initialData.weightKg + 2) /
-                            (athlete.targetWeightKg - initialData.weightKg + 2)) *
-                            100
-                        )
-                      )}%`
+                      width: `${
+                        latestData.weightKg !== undefined &&
+                        initialData.weightKg !== undefined &&
+                        athlete.targetWeightKg - initialData.weightKg + 2 !== 0
+                          ? Math.min(
+                              100,
+                              Math.max(
+                                15,
+                                ((latestData.weightKg - initialData.weightKg + 2) /
+                                  (athlete.targetWeightKg - initialData.weightKg + 2)) *
+                                  100
+                              )
+                            )
+                          : 50
+                      }%`
                     }}
                   />
                 </div>
@@ -564,7 +582,7 @@ export const ProgressPdfReportModal: React.FC<ProgressPdfReportModalProps> = ({
                       <span>Comparativo Direto de Recomposição Corporal (Início vs Atual)</span>
                     </p>
                     <span className="text-[10px] text-slate-400 print:text-slate-600 font-mono">
-                      Δ Peso: {totalWeightDelta >= 0 ? `+${totalWeightDelta}` : totalWeightDelta} kg | Δ Gordura: {totalFatDelta}%
+                      Δ Peso: {formatSignedDelta(totalWeightDelta, 'kg')} | Δ Gordura: {formatSignedDelta(totalFatDelta, '%')}
                     </span>
                   </div>
 
@@ -735,43 +753,53 @@ export const ProgressPdfReportModal: React.FC<ProgressPdfReportModalProps> = ({
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
                   <div className="p-2.5 rounded-xl bg-white/5 print:bg-slate-50 border border-white/10 print:border-slate-200">
                     <span className="text-[10px] text-slate-400 print:text-slate-600 uppercase">Tórax</span>
-                    <p className="font-bold text-white print:text-black text-sm">{latestData.chestCm} cm</p>
-                    <span className="text-[10px] text-emerald-400">Δ +{totalChestDelta} cm</span>
+                    <p className="font-bold text-white print:text-black text-sm">{latestData.chestCm ?? '—'} cm</p>
+                    <span className="text-[10px] text-emerald-400">Δ {formatSignedDelta(totalChestDelta, 'cm')}</span>
                   </div>
                   <div className="p-2.5 rounded-xl bg-white/5 print:bg-slate-50 border border-white/10 print:border-slate-200">
                     <span className="text-[10px] text-slate-400 print:text-slate-600 uppercase">Ombros</span>
-                    <p className="font-bold text-white print:text-black text-sm">{latestData.shouldersCm} cm</p>
-                    <span className="text-[10px] text-emerald-400">Δ +{(latestData.shouldersCm - initialData.shouldersCm).toFixed(1)} cm</span>
+                    <p className="font-bold text-white print:text-black text-sm">{latestData.shouldersCm ?? '—'} cm</p>
+                    <span className="text-[10px] text-emerald-400">
+                      Δ {formatSignedDelta(calcFieldDelta(latestData.shouldersCm, initialData.shouldersCm), 'cm')}
+                    </span>
                   </div>
                   <div className="p-2.5 rounded-xl bg-white/5 print:bg-slate-50 border border-white/10 print:border-slate-200">
                     <span className="text-[10px] text-slate-400 print:text-slate-600 uppercase">Cintura</span>
-                    <p className="font-bold text-white print:text-black text-sm">{latestData.waistCm} cm</p>
-                    <span className="text-[10px] text-emerald-400">Δ {totalWaistDelta} cm</span>
+                    <p className="font-bold text-white print:text-black text-sm">{latestData.waistCm ?? '—'} cm</p>
+                    <span className="text-[10px] text-emerald-400">Δ {formatSignedDelta(totalWaistDelta, 'cm')}</span>
                   </div>
                   <div className="p-2.5 rounded-xl bg-white/5 print:bg-slate-50 border border-white/10 print:border-slate-200">
                     <span className="text-[10px] text-slate-400 print:text-slate-600 uppercase">Abdômen</span>
-                    <p className="font-bold text-white print:text-black text-sm">{latestData.abdomenCm} cm</p>
-                    <span className="text-[10px] text-emerald-400">Δ {(latestData.abdomenCm - initialData.abdomenCm).toFixed(1)} cm</span>
+                    <p className="font-bold text-white print:text-black text-sm">{latestData.abdomenCm ?? '—'} cm</p>
+                    <span className="text-[10px] text-emerald-400">
+                      Δ {formatSignedDelta(calcFieldDelta(latestData.abdomenCm, initialData.abdomenCm), 'cm')}
+                    </span>
                   </div>
                   <div className="p-2.5 rounded-xl bg-white/5 print:bg-slate-50 border border-white/10 print:border-slate-200">
                     <span className="text-[10px] text-slate-400 print:text-slate-600 uppercase">Braço Direito / Esq.</span>
-                    <p className="font-bold text-white print:text-black text-sm">{latestData.rightArmCm} / {latestData.leftArmCm} cm</p>
-                    <span className="text-[10px] text-emerald-400">Δ +{totalArmDelta} cm</span>
+                    <p className="font-bold text-white print:text-black text-sm">{latestData.rightArmCm ?? '—'} / {latestData.leftArmCm ?? '—'} cm</p>
+                    <span className="text-[10px] text-emerald-400">Δ {formatSignedDelta(totalArmDelta, 'cm')}</span>
                   </div>
                   <div className="p-2.5 rounded-xl bg-white/5 print:bg-slate-50 border border-white/10 print:border-slate-200">
                     <span className="text-[10px] text-slate-400 print:text-slate-600 uppercase">Coxa Direita / Esq.</span>
-                    <p className="font-bold text-white print:text-black text-sm">{latestData.rightThighCm} / {latestData.leftThighCm} cm</p>
-                    <span className="text-[10px] text-emerald-400">Δ +{(latestData.rightThighCm - initialData.rightThighCm).toFixed(1)} cm</span>
+                    <p className="font-bold text-white print:text-black text-sm">{latestData.rightThighCm ?? '—'} / {latestData.leftThighCm ?? '—'} cm</p>
+                    <span className="text-[10px] text-emerald-400">
+                      Δ {formatSignedDelta(calcFieldDelta(latestData.rightThighCm, initialData.rightThighCm), 'cm')}
+                    </span>
                   </div>
                   <div className="p-2.5 rounded-xl bg-white/5 print:bg-slate-50 border border-white/10 print:border-slate-200">
                     <span className="text-[10px] text-slate-400 print:text-slate-600 uppercase">Glúteos</span>
-                    <p className="font-bold text-white print:text-black text-sm">{latestData.glutesCm} cm</p>
-                    <span className="text-[10px] text-slate-400">Δ +{(latestData.glutesCm - initialData.glutesCm).toFixed(1)} cm</span>
+                    <p className="font-bold text-white print:text-black text-sm">{latestData.glutesCm ?? '—'} cm</p>
+                    <span className="text-[10px] text-slate-400">
+                      Δ {formatSignedDelta(calcFieldDelta(latestData.glutesCm, initialData.glutesCm), 'cm')}
+                    </span>
                   </div>
                   <div className="p-2.5 rounded-xl bg-white/5 print:bg-slate-50 border border-white/10 print:border-slate-200">
                     <span className="text-[10px] text-slate-400 print:text-slate-600 uppercase">Panturrilhas</span>
-                    <p className="font-bold text-white print:text-black text-sm">{latestData.calvesCm} cm</p>
-                    <span className="text-[10px] text-emerald-400">Δ +{(latestData.calvesCm - initialData.calvesCm).toFixed(1)} cm</span>
+                    <p className="font-bold text-white print:text-black text-sm">{latestData.calvesCm ?? '—'} cm</p>
+                    <span className="text-[10px] text-emerald-400">
+                      Δ {formatSignedDelta(calcFieldDelta(latestData.calvesCm, initialData.calvesCm), 'cm')}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -786,7 +814,7 @@ export const ProgressPdfReportModal: React.FC<ProgressPdfReportModalProps> = ({
                   4. Parecer Técnico da Equipe Multidisciplinar
                 </h3>
                 <p className="text-slate-200 print:text-slate-800 leading-relaxed">
-                  O atleta apresenta excelente curva de adesão de <strong>{athlete.adherencePercentage}%</strong>. Notou-se recomposição corporal significativa com ganho líquido de <strong>+{totalMuscleDelta} kg</strong> de massa magra e redução do percentual de gordura em <strong>{totalFatDelta}%</strong>, acompanhada de afinamento da linha de cintura (-{Math.abs(totalWaistDelta)} cm). Recomendada a progressão de cargas no microciclo seguinte e manutenção do protocolo nutricional de suporte.
+                  O atleta apresenta excelente curva de adesão de <strong>{athlete.adherencePercentage}%</strong>. Notou-se recomposição corporal significativa com variação de massa magra de <strong>{formatSignedDelta(totalMuscleDelta, 'kg')}</strong> e variação do percentual de gordura em <strong>{formatSignedDelta(totalFatDelta, '%')}</strong>, acompanhada de variação na linha de cintura ({formatSignedDelta(totalWaistDelta !== null ? -Math.abs(totalWaistDelta) : null, 'cm')}). Recomendada a progressão de cargas no microciclo seguinte e manutenção do protocolo nutricional de suporte.
                 </p>
               </div>
             )}

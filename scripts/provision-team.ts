@@ -14,28 +14,37 @@ import { getAuth } from 'firebase-admin/auth';
 import * as fs from 'fs';
 import * as path from 'path';
 
-// Read config
-let firebaseConfig: any = {};
-try {
-  const configPath = path.join(process.cwd(), 'firebase-applet-config.json');
-  if (fs.existsSync(configPath)) {
-    firebaseConfig = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+function loadFallbackAppletConfig(): Record<string, any> {
+  if (process.env.NODE_ENV === 'production' && process.env.GOOGLE_CLOUD_PROJECT) {
+    return {};
   }
-} catch (e) {
-  console.warn('Could not read firebase-applet-config.json in script:', e);
+  try {
+    const configPath = path.join(process.cwd(), 'firebase-applet-config.json');
+    if (fs.existsSync(configPath)) {
+      return JSON.parse(fs.readFileSync(configPath, 'utf8'));
+    }
+  } catch (e) {
+    console.warn('Could not read firebase-applet-config.json in script:', e);
+  }
+  return {};
 }
 
-if (!getApps().length) {
-  initializeApp({
-    projectId: firebaseConfig.projectId || process.env.GOOGLE_CLOUD_PROJECT || 'thermal-tune-blcf1'
-  });
+function getProvisionServices() {
+  const firebaseConfig = loadFallbackAppletConfig();
+  const projectId = process.env.GOOGLE_CLOUD_PROJECT || firebaseConfig.projectId;
+  const databaseId = process.env.FIRESTORE_DATABASE_ID || firebaseConfig.firestoreDatabaseId || '(default)';
+
+  if (!getApps().length) {
+    initializeApp(projectId ? { projectId } : undefined);
+  }
+
+  const adminDb = databaseId && databaseId !== '(default)'
+    ? getFirestore(databaseId)
+    : getFirestore();
+  const adminAuth = getAuth();
+
+  return { adminDb, adminAuth };
 }
-
-const adminDb = firebaseConfig.firestoreDatabaseId && firebaseConfig.firestoreDatabaseId !== '(default)'
-  ? getFirestore(firebaseConfig.firestoreDatabaseId)
-  : getFirestore();
-
-const adminAuth = getAuth();
 
 export const MASTER_ADMIN_EMAIL = process.env.ADMIN_EMAIL || 'emanuelcairess@gmail.com';
 
@@ -118,6 +127,7 @@ export interface ProvisionResult {
  * Does NOT reset or overwrite existing passwords!
  */
 export async function provisionTeam(options?: { targetAdminEmail?: string }): Promise<ProvisionResult> {
+  const { adminDb, adminAuth } = getProvisionServices();
   const targetEmail = (options?.targetAdminEmail || MASTER_ADMIN_EMAIL).toLowerCase().trim();
   const result: ProvisionResult = {
     success: true,

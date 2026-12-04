@@ -38,7 +38,7 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
   const [copied, setCopied] = useState(false);
   const [canShare, setCanShare] = useState(false);
 
-  const appUrl = typeof window !== 'undefined' ? window.location.origin : 'https://ais-pre-lr6pz36raihyll7wtzibx6-677125773099.us-east1.run.app';
+  const appUrl = typeof window !== 'undefined' ? window.location.origin : '';
 
   useEffect(() => {
     // Detect device platform
@@ -50,7 +50,7 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
         setPlatform('android');
       }
 
-      if (navigator.share) {
+      if (typeof navigator.share === 'function') {
         setCanShare(true);
       }
     }

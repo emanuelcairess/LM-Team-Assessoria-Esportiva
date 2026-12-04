@@ -650,7 +650,7 @@ export const RoomSchemaModal: React.FC<RoomSchemaModalProps> = ({
               {syncStatus && syncStatus.checkInSyncQueue.length > 0 ? (
                 <div className="space-y-2.5">
                   {syncStatus.checkInSyncQueue.map((item) => {
-                    let parsedPayload: Record<string, any> = {};
+                    let parsedPayload: Record<string, any>;
                     try {
                       parsedPayload = JSON.parse(item.payloadJson);
                     } catch {

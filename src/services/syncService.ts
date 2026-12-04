@@ -651,7 +651,7 @@ export class SyncService {
         id: `log_${Date.now()}`,
         timestamp: timeStr,
         type: 'OFFLINE',
-        message: reason || 'Modo offline ativado. Mutações serão armazenadas no Room localmente.'
+        message: reason || 'Modo offline ativado. Alterações serão sincronizadas quando a conexão retornar.'
       };
       this.notify(log);
     } else {
@@ -798,7 +798,7 @@ export class SyncService {
     payload?: FirestoreDocumentPayload;
     validation: PathValidationResult;
   } {
-    let parsedPayload: Record<string, any> = {};
+    let parsedPayload: Record<string, any>;
     try {
       parsedPayload = JSON.parse(item.payloadJson);
     } catch {
@@ -829,7 +829,7 @@ export class SyncService {
         clientTimestamp: item.createdAt,
         syncedAt: Date.now(),
         syncVersion: this.prescriptionVersion,
-        platform: 'Android Room 2.6 (Jetpack) / Web Client',
+        platform: 'LM Team Web PWA',
         status: 'SYNCED'
       }
     };
@@ -1477,10 +1477,13 @@ export class SyncService {
       }
     }
 
-    // 2. Fetch authoritative prescribers from backend /api/prescribers (bypasses rules safely via Admin SDK)
+    // 2. Fetch authoritative prescribers from authenticated backend /api/prescribers
     try {
-      if (typeof window !== 'undefined' && typeof window.fetch === 'function') {
-        const response = await fetch('/api/prescribers');
+      if (currentUser && typeof window !== 'undefined' && typeof window.fetch === 'function') {
+        const token = await currentUser.getIdToken();
+        const response = await fetch('/api/prescribers', {
+          headers: { Authorization: `Bearer ${token}` }
+        });
         if (response.ok) {
           const data = await response.json();
           if (data.success && Array.isArray(data.prescribers) && data.prescribers.length > 0) {
@@ -1687,8 +1690,10 @@ export class SyncService {
         });
       }
 
-      // Only attempt remote seeding if user is authenticated with proper privileges
-      if (currentUser && currentDb) {
+      const isProd = typeof import.meta !== 'undefined' && Boolean((import.meta as any).env?.PROD);
+
+      // Only attempt remote seeding in non-production development environments
+      if (!isProd && currentUser && currentDb) {
         for (const p of prescribersMap.values()) {
           const existsInFirestore = firestorePrescribers.some((fp) => fp.id === p.id);
           if (!existsInFirestore) {
@@ -1697,7 +1702,7 @@ export class SyncService {
               if (validation.isValid) {
                 await setDoc(doc(currentDb, 'prescribers', p.id), p, { merge: true });
               }
-            } catch (e) {
+            } catch {
               // Silently ignore seed write permission issues
             }
           }
@@ -1706,7 +1711,9 @@ export class SyncService {
 
       let localAthletes: AthleteProfile[] = [];
       try {
-        const rawLocal = localStorage.getItem('lm_team_athletes_v3');
+        const rawLocal =
+          localStorage.getItem('lm_team_athletes_v3') ||
+          localStorage.getItem('lm_team_athletes_v2');
         if (rawLocal) {
           const parsed = JSON.parse(rawLocal);
           if (Array.isArray(parsed)) localAthletes = parsed;
@@ -1714,8 +1721,10 @@ export class SyncService {
       } catch {}
 
       const athletesMap = new Map<string, AthleteProfile>();
-      for (const a of defaultAthletes) {
-        athletesMap.set(a.id, a);
+      if (!isProd) {
+        for (const a of defaultAthletes) {
+          athletesMap.set(a.id, a);
+        }
       }
       for (const a of localAthletes) {
         athletesMap.set(a.id, {
@@ -1730,8 +1739,8 @@ export class SyncService {
         });
       }
 
-      // Only attempt remote seeding if user is authenticated with proper privileges
-      if (currentUser && currentDb) {
+      // Only attempt remote seeding in non-production development environments
+      if (!isProd && currentUser && currentDb) {
         for (const a of athletesMap.values()) {
           const existsInFirestore = firestoreAthletes.some((fa) => fa.id === a.id);
           if (!existsInFirestore) {
@@ -1740,7 +1749,7 @@ export class SyncService {
               if (validation.isValid) {
                 await setDoc(doc(currentDb, 'athletes', a.id), a, { merge: true });
               }
-            } catch (e) {
+            } catch {
               // Silently ignore seed write permission issues
             }
           }
@@ -1763,7 +1772,7 @@ export class SyncService {
   }
 
   /**
-   * Load exercises from Firestore library with backend fallback
+   * Load exercises from Firestore library with authenticated backend fallback
    */
   public async loadExercisesFromFirestore(): Promise<LibraryExercise[]> {
     const currentDb = this.getEffectiveDb();
@@ -1777,14 +1786,17 @@ export class SyncService {
           exercises.push(d.data() as LibraryExercise);
         });
         if (exercises.length > 0) return exercises;
-      } catch (err) {
+      } catch {
         // Silently fall through
       }
     }
 
     try {
-      if (typeof window !== 'undefined' && typeof window.fetch === 'function') {
-        const res = await fetch('/api/exercises');
+      if (currentUser && typeof window !== 'undefined' && typeof window.fetch === 'function') {
+        const token = await currentUser.getIdToken();
+        const res = await fetch('/api/exercises', {
+          headers: { Authorization: `Bearer ${token}` }
+        });
         if (res.ok) {
           const data = await res.json();
           if (data.success && Array.isArray(data.exercises) && data.exercises.length > 0) {
@@ -1867,6 +1879,7 @@ export class SyncService {
   ): Promise<LibraryExercise[]> {
     const currentDb = this.getEffectiveDb();
     const currentUser = auth?.currentUser;
+    const isProd = typeof import.meta !== 'undefined' && Boolean((import.meta as any).env?.PROD);
 
     try {
       const firestoreExercises = await this.loadExercisesFromFirestore();
@@ -1883,8 +1896,8 @@ export class SyncService {
         });
       }
 
-      // Only attempt remote seeding if user is authenticated with professional permissions
-      if (currentUser && currentDb) {
+      // Only attempt remote seeding in non-production environments
+      if (!isProd && currentUser && currentDb) {
         for (const ex of exercisesMap.values()) {
           const existsInFirestore = firestoreExercises.some((fe) => fe.id === ex.id);
           if (!existsInFirestore) {
@@ -1893,7 +1906,7 @@ export class SyncService {
               if (validation.isValid) {
                 await setDoc(doc(currentDb, 'exercises', ex.id), ex, { merge: true });
               }
-            } catch (e) {
+            } catch {
               // Silently ignore seed write permission issues
             }
           }

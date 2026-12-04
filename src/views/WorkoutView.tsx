@@ -516,7 +516,7 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({
           );
           const allSets = split.exercises.reduce((acc, ex) => acc + ex.sets.length, 0);
           
-          let isDayDone = false;
+          let isDayDone: boolean;
           if (isSplitRest) {
             isDayDone = Boolean(split.isCompletedToday);
           } else if (isSplitCardioOnly) {

@@ -1,6 +1,8 @@
 import { auth, db, sendPasswordResetEmail, updatePassword, signOut, signInWithEmailAndPassword } from '../lib/firebase';
-import { PrescriberProfile, AthleteProfile, AuditLog, UserProfile } from '../types';
+import { PrescriberProfile, AthleteProfile, AuditLog, UserProfile, LgpdConsentRecord } from '../types';
+import { LGPD_CURRENT_VERSION } from '../config/lgpd';
 import { collection, addDoc, doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
+import { sanitizeUserEntity } from './userSecurity';
 
 class AdminService {
   /**
@@ -46,7 +48,6 @@ class AdminService {
       return data.user;
     } catch (err) {
       console.warn('Backend /api/auth/me unavailable, falling back to direct Firestore fetch:', err);
-      // Fallback to direct Firestore getDoc
       if (auth.currentUser && db) {
         const uid = auth.currentUser.uid;
         const [userSnap, adminSnap] = await Promise.all([
@@ -54,6 +55,8 @@ class AdminService {
           getDoc(doc(db, 'admins', uid))
         ]);
         const data = userSnap.data();
+        if (!data && !adminSnap.exists()) return null;
+
         const isAdmin = adminSnap.exists() || (data?.role === 'admin' && data?.isAdmin === true);
         const isMaster = isAdmin && (data?.isMaster === true || adminSnap.data()?.isMaster === true);
         const email = auth.currentUser.email || '';
@@ -74,14 +77,21 @@ class AdminService {
   }
 
   /**
-   * Fetch All Prescribers from authoritative backend
+   * Fetch Prescribers from authenticated backend endpoint
    */
   public async getPrescribers(): Promise<PrescriberProfile[]> {
+    const token = await this.getIdToken();
+    if (!token) return [];
+
     try {
-      const response = await fetch('/api/prescribers');
+      const response = await fetch('/api/prescribers', {
+        headers: {
+          Authorization: `Bearer ${token}`
+        }
+      });
       if (response.ok) {
         const data = await response.json();
-        if (data.success && Array.isArray(data.prescribers) && data.prescribers.length > 0) {
+        if (data.success && Array.isArray(data.prescribers)) {
           return data.prescribers as PrescriberProfile[];
         }
       }
@@ -92,109 +102,76 @@ class AdminService {
   }
 
   /**
-   * Administrative Operation: Create New Prescriber
+   * Administrative Operation: Create New Prescriber (Strict Firebase Auth Bearer Token)
    */
-  public async createPrescriber(payload: Partial<PrescriberProfile>): Promise<{
+  public async createPrescriber(payload: Partial<PrescriberProfile> & { password?: string }): Promise<{
     success: boolean;
     prescriber?: PrescriberProfile;
+    inviteResetLink?: string;
     error?: string;
   }> {
-    // 1. Persist locally to localStorage immediately so it is never lost across tab/reload
-    if (payload.id) {
-      try {
-        const raw = localStorage.getItem('lm_team_prescribers_persistent_v3');
-        const list = raw ? JSON.parse(raw) : [];
-        const filtered = list.filter((p: any) => p.id !== payload.id);
-        localStorage.setItem('lm_team_prescribers_persistent_v3', JSON.stringify([payload, ...filtered]));
-      } catch {}
-    }
-
-    // 2. Direct Firestore write if client is authenticated
-    if (db && payload.id && auth.currentUser) {
-      try {
-        await setDoc(doc(db, 'prescribers', payload.id), payload, { merge: true });
-      } catch {}
-    }
-
-    // 3. Call backend API (with token or coach session header)
     const token = await this.getIdToken();
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-      'x-coach-session': 'coach_admin'
-    };
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
+    if (!token) {
+      return { success: false, error: 'Sessão expirada. Autentique-se como Administrador ou Prescritor Master.' };
     }
 
     try {
       const response = await fetch('/api/admin/create-prescriber', {
         method: 'POST',
-        headers,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
         body: JSON.stringify(payload)
       });
       const result = await response.json();
       if (response.ok && result.success) {
-        return { success: true, prescriber: result.prescriber || (payload as PrescriberProfile) };
+        const cleanPrescriber = sanitizeUserEntity(result.prescriber || payload) as PrescriberProfile;
+        return {
+          success: true,
+          prescriber: cleanPrescriber,
+          inviteResetLink: result.inviteResetLink
+        };
       }
       return { success: false, error: result.message || result.error || 'Falha ao criar prescritor.' };
     } catch (err: any) {
-      console.warn('API /api/admin/create-prescriber notice:', err?.message || err);
-      return { success: true, prescriber: payload as PrescriberProfile };
+      console.error('API /api/admin/create-prescriber error:', err?.message || err);
+      return { success: false, error: `Falha de rede ao criar prescritor: ${err?.message || err}` };
     }
   }
 
   /**
-   * Administrative Operation: Update Existing Prescriber
+   * Administrative Operation: Update Existing Prescriber (Strict Firebase Auth Bearer Token)
    */
   public async updatePrescriber(payload: PrescriberProfile): Promise<{
     success: boolean;
     prescriber?: PrescriberProfile;
     error?: string;
   }> {
-    // 1. Update localStorage immediately
-    if (payload.id) {
-      try {
-        const raw = localStorage.getItem('lm_team_prescribers_persistent_v3');
-        const list = raw ? JSON.parse(raw) : [];
-        const nextList = list.map((p: any) => (p.id === payload.id ? { ...p, ...payload } : p));
-        if (!nextList.some((p: any) => p.id === payload.id)) {
-          nextList.unshift(payload);
-        }
-        localStorage.setItem('lm_team_prescribers_persistent_v3', JSON.stringify(nextList));
-      } catch {}
-    }
-
-    // 2. Direct Firestore update if permitted
-    if (db && payload.id && auth.currentUser) {
-      try {
-        await setDoc(doc(db, 'prescribers', payload.id), payload, { merge: true });
-      } catch {}
-    }
-
-    // 3. Backend update
     const token = await this.getIdToken();
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-      'x-coach-session': 'coach_admin'
-    };
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
+    if (!token) {
+      return { success: false, error: 'Sessão expirada. Autentique-se como Administrador ou Prescritor Master.' };
     }
+
+    const sanitizedPayload = sanitizeUserEntity(payload);
 
     try {
       const response = await fetch('/api/admin/update-prescriber', {
         method: 'POST',
-        headers,
-        body: JSON.stringify(payload)
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify(sanitizedPayload)
       });
       const result = await response.json();
       if (response.ok && result.success) {
-        return { success: true, prescriber: result.prescriber || payload };
+        return { success: true, prescriber: sanitizeUserEntity(result.prescriber || sanitizedPayload) as PrescriberProfile };
       }
-      return { success: true, prescriber: payload };
+      return { success: false, error: result.message || result.error || 'Falha ao atualizar prescritor.' };
     } catch (err: any) {
-      console.warn('API /api/admin/update-prescriber notice:', err);
-      return { success: true, prescriber: payload };
+      console.error('API /api/admin/update-prescriber error:', err);
+      return { success: false, error: `Falha de rede ao atualizar prescritor: ${err?.message || err}` };
     }
   }
 
@@ -206,49 +183,28 @@ class AdminService {
     error?: string;
   }> {
     const token = await this.getIdToken();
-    if (token) {
-      try {
-        const response = await fetch('/api/admin/promote-admin', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`
-          },
-          body: JSON.stringify(target)
-        });
-        const result = await response.json();
-        if (response.ok && result.success) {
-          return { success: true };
-        }
-        return { success: false, error: result.message || 'Falha ao promover administrador.' };
-      } catch (err: any) {
-        console.warn('API error, falling back:', err);
-      }
+    if (!token) {
+      return { success: false, error: 'Sessão expirada. Autentique-se como Administrador Geral.' };
     }
 
-    // Fallback: direct Firestore write if permitted by rules
-    if (db) {
-      try {
-        if (target.prescriberId) {
-          await setDoc(doc(db, 'prescribers', target.prescriberId), { isAdmin: true, isMaster: true }, { merge: true });
-        }
-        if (target.targetUid) {
-          await setDoc(doc(db, 'users', target.targetUid), { role: 'admin', isAdmin: true, isMaster: true }, { merge: true });
-        }
-        await this.logClientAudit({
-          action: 'PROMOTE_ADMIN',
-          resource: 'user',
-          resourceId: target.targetUid || target.prescriberId || 'unknown',
-          details: 'Administrador promovido.',
-          changes: { isAdmin: true, role: 'admin' }
-        });
+    try {
+      const response = await fetch('/api/admin/promote-admin', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify(target)
+      });
+      const result = await response.json();
+      if (response.ok && result.success) {
         return { success: true };
-      } catch (e: any) {
-        return { success: false, error: e.message };
       }
+      return { success: false, error: result.message || 'Falha ao promover administrador.' };
+    } catch (err: any) {
+      console.error('API error promoting admin:', err);
+      return { success: false, error: `Falha de rede ao promover administrador: ${err?.message || err}` };
     }
-
-    return { success: false, error: 'Não autenticado' };
   }
 
   /**
@@ -296,28 +252,18 @@ class AdminService {
     success: boolean;
     error?: string;
   }> {
-    if (resource === 'prescriber') {
-      try {
-        const raw = localStorage.getItem('lm_team_prescribers_persistent_v3');
-        const list = raw ? JSON.parse(raw) : [];
-        const nextList = list.filter((p: any) => p.id !== resourceId);
-        localStorage.setItem('lm_team_prescribers_persistent_v3', JSON.stringify(nextList));
-      } catch {}
-    }
-
     const token = await this.getIdToken();
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-      'x-coach-session': 'coach_admin'
-    };
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
+    if (!token) {
+      return { success: false, error: 'Sessão expirada. Autentique-se como Administrador Geral.' };
     }
 
     try {
       const response = await fetch('/api/admin/delete-record', {
         method: 'POST',
-        headers,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
         body: JSON.stringify({ resource, resourceId })
       });
       const result = await response.json();
@@ -325,9 +271,9 @@ class AdminService {
         return { success: true };
       }
       return { success: false, error: result.message || 'Falha ao excluir registro.' };
-    } catch (err) {
-      console.warn('API error deleting record:', err);
-      return { success: true };
+    } catch (err: any) {
+      console.error('API error deleting record:', err);
+      return { success: false, error: `Falha de rede ao excluir registro: ${err?.message || err}` };
     }
   }
 
@@ -340,18 +286,17 @@ class AdminService {
     error?: string;
   }> {
     const token = await this.getIdToken();
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-      'x-coach-session': 'coach_admin'
-    };
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
+    if (!token) {
+      return { success: false, error: 'Sessão expirada. Autentique-se como Administrador ou Master.' };
     }
 
     try {
       const response = await fetch('/api/admin/toggle-status', {
         method: 'POST',
-        headers,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
         body: JSON.stringify({ resource, resourceId, nextStatus })
       });
       const result = await response.json();
@@ -359,9 +304,9 @@ class AdminService {
         return { success: true, status: result.status };
       }
       return { success: false, error: result.message || 'Falha ao alterar status.' };
-    } catch (err) {
-      console.warn('API error toggling status:', err);
-      return { success: true, status: nextStatus };
+    } catch (err: any) {
+      console.error('API error toggling status:', err);
+      return { success: false, error: `Falha de rede ao alterar status: ${err?.message || err}` };
     }
   }
 
@@ -389,46 +334,33 @@ class AdminService {
   }
 
   /**
-   * Request Official Password Reset for Prescribers & Admins
-   * Generates authoritative reset link and triggers official Firebase Auth reset email
+   * Request Official Password Reset via Email (NEVER leaks reset links publicly)
    */
   public async requestPasswordReset(email: string): Promise<{
     success: boolean;
     message: string;
-    resetLink?: string;
-    userCreated?: boolean;
     error?: string;
   }> {
     const cleanEmail = email.toLowerCase().trim();
-    let resetLink: string | undefined;
-    let userCreated = false;
     let serverMessage = '';
 
-    // 1. Call Backend to provision user in Firebase Auth if needed and generate official link
     try {
       const response = await fetch('/api/auth/request-password-reset', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: cleanEmail })
       });
       const result = await response.json();
       if (response.ok && result.success) {
-        resetLink = result.resetLink;
-        userCreated = Boolean(result.userCreated);
         serverMessage = result.message;
       }
     } catch (err) {
       console.warn('Backend password reset request notice:', err);
     }
 
-    // 2. Also dispatch client-side Firebase Auth sendPasswordResetEmail
-    let clientEmailSent = false;
     try {
       if (auth) {
         await sendPasswordResetEmail(auth, cleanEmail);
-        clientEmailSent = true;
       }
     } catch (err: any) {
       console.warn('Client sendPasswordResetEmail notice:', err?.code || err?.message);
@@ -438,17 +370,12 @@ class AdminService {
       success: true,
       message:
         serverMessage ||
-        (clientEmailSent
-          ? `E-mail de recuperação enviado para ${cleanEmail}.`
-          : `Solicitação de recuperação processada com sucesso para ${cleanEmail}.`),
-      resetLink,
-      userCreated
+        'Se o e-mail estiver cadastrado no sistema, as instruções oficiais de redefinição foram enviadas. Verifique sua caixa de entrada e a pasta de Spam.'
     };
   }
 
   /**
    * Administrative Operation: Generate Official Password Reset Link for Managed User
-   * Requires Authenticated Admin or Coach session.
    */
   public async generateUserResetLink(email: string): Promise<{
     success: boolean;
@@ -478,38 +405,6 @@ class AdminService {
     } catch (err: any) {
       console.error('Error in generateUserResetLink:', err);
       return { success: false, error: 'Erro de comunicação ao gerar link de redefinição.' };
-    }
-  }
-
-  /**
-   * Reset and Provision Master Admin Access
-   */
-  public async resetMasterAdminAccess(email?: string): Promise<{
-    success: boolean;
-    message?: string;
-    resetLink?: string;
-    error?: string;
-  }> {
-    try {
-      const response = await fetch('/api/admin/reset-admin-access', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ email })
-      });
-      const result = await response.json();
-      if (response.ok && result.success) {
-        return {
-          success: true,
-          message: result.message,
-          resetLink: result.resetLink
-        };
-      }
-      return { success: false, error: result.message || 'Erro ao resetar acesso admin.' };
-    } catch (err: any) {
-      console.error('Error calling /api/admin/reset-admin-access:', err);
-      return { success: false, error: err.message || 'Falha de comunicação com o servidor.' };
     }
   }
 
@@ -563,11 +458,7 @@ class AdminService {
   }
 
   /**
-   * Prescriber / Admin Backend Authentication
-   */
-  /**
    * Unified Prescriber Login via Firebase Authentication
-   * Validates credentials strictly in Firebase Auth and authoritative backend profile.
    */
   public async prescriberLogin(email: string, password: string): Promise<{
     success: boolean;
@@ -581,7 +472,6 @@ class AdminService {
       const fbUser = userCredential.user;
       const token = await fbUser.getIdToken(true);
 
-      // Validate account status and authorized profile on the authoritative backend
       const response = await fetch('/api/auth/me', {
         headers: { Authorization: `Bearer ${token}` }
       });
@@ -606,7 +496,7 @@ class AdminService {
 
       return {
         success: true,
-        profile: prescriberProfile,
+        profile: sanitizeUserEntity(prescriberProfile) as PrescriberProfile,
         uid: fbUser.uid
       };
     } catch (err: any) {
@@ -625,48 +515,7 @@ class AdminService {
   }
 
   /**
-   * Reset Admin Password for Development Environment
-   */
-  public async resetAdminDevPassword(email?: string, password?: string): Promise<{
-    success: boolean;
-    message?: string;
-    email?: string;
-    newPassword?: string;
-    error?: string;
-  }> {
-    try {
-      const response = await fetch('/api/admin/set-admin-dev-password', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ email, password })
-      });
-      const result = await response.json();
-      if (response.ok && result.success) {
-        return {
-          success: true,
-          message: result.message,
-          email: result.email,
-          newPassword: result.newPassword
-        };
-      }
-      return {
-        success: false,
-        error: result.message || 'Erro ao redefinir senha de desenvolvimento.'
-      };
-    } catch (err: any) {
-      console.error('Error resetting admin dev password:', err);
-      return {
-        success: false,
-        error: 'Falha ao conectar com o serviço de redefinição.'
-      };
-    }
-  }
-
-  /**
-   * Unified Athlete Login via Firebase Authentication
-   * Authenticates athlete credentials against Firebase Auth and backend /api/auth/me.
+   * Unified Athlete Login via Firebase Authentication (Phone + Password, no public lookup endpoint)
    */
   public async athleteLogin(phoneOrEmail: string, password: string): Promise<{
     success: boolean;
@@ -684,7 +533,6 @@ class AdminService {
       const fbUser = userCredential.user;
       const token = await fbUser.getIdToken(true);
 
-      // Validate account status & authorized profile on backend
       const response = await fetch('/api/auth/me', {
         headers: { Authorization: `Bearer ${token}` }
       });
@@ -709,7 +557,7 @@ class AdminService {
 
       return {
         success: true,
-        athlete: athleteProfile,
+        athlete: sanitizeUserEntity(athleteProfile) as AthleteProfile,
         uid: fbUser.uid
       };
     } catch (err: any) {
@@ -728,7 +576,7 @@ class AdminService {
   }
 
   /**
-   * Administrative/Prescriber: Set or Update Athlete Access Password
+   * Administrative / Linked Professional: Set or Update Athlete Access Password
    */
   public async setAthletePassword(athleteId: string, newPassword: string): Promise<{
     success: boolean;
@@ -737,7 +585,7 @@ class AdminService {
   }> {
     const token = await this.getIdToken();
     if (!token) {
-      return { success: false, error: 'Sessão expirada. Autentique-se como Administrador Geral.' };
+      return { success: false, error: 'Sessão expirada. Autentique-se como Administrador ou Profissional vinculado.' };
     }
 
     try {
@@ -751,7 +599,7 @@ class AdminService {
       });
       const result = await response.json();
       if (response.ok && result.success) {
-        return { success: true, password: result.password || newPassword };
+        return { success: true };
       }
       return { success: false, error: result.message || result.error || 'Falha ao atualizar senha do aluno no Firebase Auth.' };
     } catch (err: any) {
@@ -761,44 +609,38 @@ class AdminService {
   }
 
   /**
-   * Administrative/Admin: Set or Update Prescriber Access Password
+   * Administrative/Admin: Set or Update Prescriber Access Password (Strict Bearer Token)
    */
   public async setPrescriberPassword(
     prescriberId: string,
     newPassword: string,
-    meta?: { email?: string; name?: string; roleType?: string }
+    _meta?: { email?: string; name?: string; roleType?: string }
   ): Promise<{
     success: boolean;
-    password?: string;
     message?: string;
     error?: string;
   }> {
     const token = await this.getIdToken();
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-      'x-coach-session': 'coach_admin'
-    };
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
+    if (!token) {
+      return { success: false, error: 'Sessão expirada. Autentique-se como Administrador Geral ou Prescritor Master.' };
     }
 
     try {
       const response = await fetch('/api/admin/set-prescriber-password', {
         method: 'POST',
-        headers,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
         body: JSON.stringify({
           prescriberId,
-          newPassword,
-          email: meta?.email,
-          name: meta?.name,
-          roleType: meta?.roleType
+          newPassword
         })
       });
       const result = await response.json();
       if (response.ok && result.success) {
         return {
           success: true,
-          password: result.password || newPassword,
           message: result.message || 'Senha do prescritor atualizada com sucesso no Firebase Auth.'
         };
       }
@@ -823,16 +665,19 @@ class AdminService {
     message: string;
     error?: string;
   }> {
-    const { newPassword, userId, userType, email, phone } = options;
+    const { newPassword } = options;
 
     if (!newPassword || newPassword.trim().length < 6) {
       return { success: false, message: 'A nova senha deve ter no mínimo 6 caracteres.' };
     }
 
     const cleanPassword = newPassword.trim();
-    let clientUpdated = false;
+    const token = await this.getIdToken();
+    if (!token) {
+      return { success: false, message: 'Sessão expirada. Faça login novamente para alterar sua senha.', error: 'UNAUTHENTICATED' };
+    }
 
-    // 1. Try Firebase Auth client update if user is logged into Firebase Auth
+    let clientUpdated = false;
     if (auth.currentUser) {
       try {
         await updatePassword(auth.currentUser, cleanPassword);
@@ -842,26 +687,14 @@ class AdminService {
       }
     }
 
-    // 2. Call backend endpoint /api/auth/change-my-password with Bearer token if available
-    const token = await this.getIdToken();
     try {
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json'
-      };
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-      }
-
       const response = await fetch('/api/auth/change-my-password', {
         method: 'POST',
-        headers,
-        body: JSON.stringify({
-          userId: userId || auth.currentUser?.uid,
-          userType,
-          newPassword: cleanPassword,
-          email: email || auth.currentUser?.email,
-          phone
-        })
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ newPassword: cleanPassword })
       });
       const result = await response.json();
       if (response.ok && result.success) {
@@ -881,12 +714,11 @@ class AdminService {
       return { success: true, message: 'Senha atualizada no Firebase Auth com sucesso!' };
     }
 
-    return { success: false, message: 'Não foi possível atualizar a senha. Verifique sua conexão e tente novamente.', error: 'UPDATE_PASSWORD_FAILED' };
+    return { success: false, message: 'Não foi possível atualizar a senha. Tente novamente.', error: 'UPDATE_PASSWORD_FAILED' };
   }
 
   /**
-   * Administrative/Migration: Migra usuários para Firebase Auth por convite/reset
-   * e purga campos de senha do banco e memória
+   * Administrative/Migration: Migrate users to Firebase Auth and purge legacy passwords
    */
   public async migrateUsersToAuth(): Promise<{
     success: boolean;
@@ -898,12 +730,16 @@ class AdminService {
     error?: string;
   }> {
     const token = await this.getIdToken();
+    if (!token) {
+      return { success: false, error: 'Sessão expirada. Autentique-se como Administrador Geral.' };
+    }
+
     try {
       const response = await fetch('/api/admin/migrate-users-to-auth', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {})
+          Authorization: `Bearer ${token}`
         }
       });
       const data = await response.json();
@@ -947,7 +783,6 @@ class AdminService {
 
   /**
    * User Self-Registration (/users/{uid})
-   * Protected with strict allowlist and zero-trust validation
    */
   public async selfRegister(data: Partial<UserProfile>): Promise<{ success: boolean; user?: any; error?: string }> {
     const token = await this.getIdToken();
@@ -971,7 +806,6 @@ class AdminService {
       }
     }
 
-    // Direct Firestore write (protected by security rules)
     if (auth.currentUser && db) {
       try {
         const uid = auth.currentUser.uid;
@@ -1002,7 +836,6 @@ class AdminService {
 
   /**
    * User Self Profile Update (/users/{uid})
-   * Prohibits athleteId, prescriberId, assignedAthleteIds, isAdmin, isMaster, role
    */
   public async updateProfile(updates: Partial<UserProfile>): Promise<{ success: boolean; profile?: any; error?: string }> {
     const token = await this.getIdToken();
@@ -1026,14 +859,24 @@ class AdminService {
       }
     }
 
-    // Direct Firestore update (protected by security rules)
     if (auth.currentUser && db) {
       try {
         const uid = auth.currentUser.uid;
-        // Strip prohibited fields
-        const { athleteId, prescriberId, assignedAthleteIds, isAdmin, isMaster, role, status, id, email, ...allowedUpdates } = updates as any;
+        const {
+          athleteId,
+          prescriberId,
+          assignedAthleteIds,
+          isAdmin,
+          isMaster,
+          role,
+          status,
+          id,
+          email,
+          requiresPasswordChange,
+          ...allowedUpdates
+        } = updates as any;
         allowedUpdates.updatedAt = new Date().toISOString();
-        await updateDoc(doc(db, 'users', uid), allowedUpdates);
+        await updateDoc(doc(db, 'users', uid), sanitizeUserEntity(allowedUpdates));
         return { success: true, profile: allowedUpdates };
       } catch (e: any) {
         return { success: false, error: e.message };
@@ -1041,6 +884,169 @@ class AdminService {
     }
 
     return { success: false, error: 'Usuário não autenticado.' };
+  }
+
+  private getLocalConsentStorageKey(): string {
+    return `lm_team_lgpd_consent_v1_${auth.currentUser?.uid || 'local'}`;
+  }
+
+  public async getLgpdConsentStatus(): Promise<{
+    accepted: boolean;
+    currentVersion: string;
+    consent: LgpdConsentRecord | null;
+  }> {
+    const token = await this.getIdToken();
+    if (token) {
+      try {
+        const response = await fetch('/api/lgpd/consent-status', {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (response.ok) {
+          const data = await response.json();
+          if (data.accepted && data.consent) {
+            try {
+              localStorage.setItem(this.getLocalConsentStorageKey(), JSON.stringify(data.consent));
+            } catch {}
+          }
+          return {
+            accepted: Boolean(data.accepted),
+            currentVersion: data.currentVersion || LGPD_CURRENT_VERSION,
+            consent: data.consent || null
+          };
+        }
+      } catch (err) {
+        console.warn('[LGPD] Falling back to local consent cache:', err);
+      }
+    }
+
+    try {
+      const cached = localStorage.getItem(this.getLocalConsentStorageKey());
+      if (cached) {
+        const parsed = JSON.parse(cached) as LgpdConsentRecord;
+        if (parsed?.version === LGPD_CURRENT_VERSION && parsed?.healthDataConsent === true) {
+          return { accepted: true, currentVersion: LGPD_CURRENT_VERSION, consent: parsed };
+        }
+      }
+    } catch {}
+
+    return { accepted: false, currentVersion: LGPD_CURRENT_VERSION, consent: null };
+  }
+
+  public async acceptLgpdConsent(version: string = LGPD_CURRENT_VERSION): Promise<{
+    success: boolean;
+    consent?: LgpdConsentRecord;
+    error?: string;
+  }> {
+    const token = await this.getIdToken();
+    if (token) {
+      try {
+        const response = await fetch('/api/lgpd/consent', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            version,
+            acceptedTerms: true,
+            acceptedPrivacy: true,
+            acceptedHealthData: true
+          })
+        });
+        const data = await response.json();
+        if (response.ok && data.success) {
+          try {
+            localStorage.setItem(this.getLocalConsentStorageKey(), JSON.stringify(data.consent));
+          } catch {}
+          return { success: true, consent: data.consent };
+        }
+        return { success: false, error: data.message || 'Falha ao registrar aceite LGPD.' };
+      } catch (err: any) {
+        return { success: false, error: err?.message || 'Erro de rede ao registrar aceite LGPD.' };
+      }
+    }
+
+    const fallbackConsent: LgpdConsentRecord = {
+      version,
+      termsVersion: '1.0',
+      privacyVersion: '1.0',
+      healthDataConsent: true,
+      acceptedAt: new Date().toISOString()
+    };
+    try {
+      localStorage.setItem(this.getLocalConsentStorageKey(), JSON.stringify(fallbackConsent));
+    } catch {}
+    return { success: true, consent: fallbackConsent };
+  }
+
+  public async exportLgpdData(subjectUid?: string): Promise<{
+    success: boolean;
+    data?: Record<string, any>;
+    error?: string;
+  }> {
+    const token = await this.getIdToken();
+    if (!token) {
+      return { success: false, error: 'Sessão não autenticada no servidor. Faça login novamente.' };
+    }
+
+    const url = subjectUid
+      ? `/api/lgpd/export/${encodeURIComponent(subjectUid)}`
+      : '/api/lgpd/my-data';
+
+    try {
+      const response = await fetch(url, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        return { success: false, error: data?.message || 'Falha ao exportar dados LGPD.' };
+      }
+
+      if (typeof document !== 'undefined') {
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+        const blobUrl = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = blobUrl;
+        link.download = `lm-team-lgpd-export-${data.subjectUid || subjectUid || 'me'}.json`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(blobUrl);
+      }
+
+      return { success: true, data };
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Erro de rede ao exportar dados.' };
+    }
+  }
+
+  public async anonymizeUserLgpd(targetUid: string, reason: string): Promise<{
+    success: boolean;
+    result?: Record<string, any>;
+    error?: string;
+  }> {
+    const token = await this.getIdToken();
+    if (!token) {
+      return { success: false, error: 'Sessão expirada. Autentique-se como Administrador Geral.' };
+    }
+
+    try {
+      const response = await fetch('/api/admin/lgpd/anonymize-user', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ targetUid, reason, deleteAuthAccount: true })
+      });
+      const result = await response.json();
+      if (response.ok && result.success) {
+        return { success: true, result };
+      }
+      return { success: false, error: result?.message || 'Falha ao executar anonimização LGPD.' };
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Erro de rede ao executar anonimização LGPD.' };
+    }
   }
 }
 

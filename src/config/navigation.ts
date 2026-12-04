@@ -17,7 +17,7 @@ export interface NavigationDestination {
   shortLabel: string;
   fullTitle: string;
   hash: string;
-  icon: React.FC<{ className?: string; 'aria-hidden'?: boolean | 'true' | 'false' }>;
+  icon: React.FC<{ className?: string; 'aria-hidden'?: boolean | 'true' | 'false'; style?: React.CSSProperties }>;
   accentColor: string;
   lightAccentColor: string;
   bgColor: string;

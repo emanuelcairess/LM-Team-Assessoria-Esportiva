@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   AthleteProfile,
   NutritionPlan,
@@ -17,6 +17,7 @@ import {
   SUPPLEMENT_PROTOCOLS
 } from '../data/mockData';
 import {
+  athleteDataService,
   getUserScope,
   loadAthleteNutritionPlan,
   saveAthleteNutritionPlan,
@@ -26,6 +27,20 @@ import {
   saveAthleteSupplements
 } from '../services/athleteDataService';
 import { syncService, SyncLogEntry } from '../services/syncService';
+
+const ATHLETES_STORAGE_KEY = 'lm_team_athletes_v3';
+const LEGACY_ATHLETES_STORAGE_KEY = 'lm_team_athletes_v2';
+const IS_PRODUCTION =
+  typeof import.meta !== 'undefined' && Boolean((import.meta as any).env?.PROD);
+
+const EMPTY_NUTRITION_PLAN: NutritionPlan = {
+  dailyTargetCalories: 0,
+  dailyTargetProteinG: 0,
+  dailyTargetCarbsG: 0,
+  dailyTargetFatG: 0,
+  waterIntakeLiters: 0,
+  meals: []
+};
 
 interface UseAthletePlansProps {
   firebaseUid?: string | null;
@@ -40,18 +55,22 @@ export function useAthletePlans({
 }: UseAthletePlansProps) {
   const [athletesList, setAthletesList] = useState<AthleteProfile[]>(() => {
     try {
-      const saved = localStorage.getItem('lm_team_athletes_v2');
+      const saved =
+        localStorage.getItem(ATHLETES_STORAGE_KEY) ||
+        localStorage.getItem(LEGACY_ATHLETES_STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) return parsed;
       }
     } catch {}
-    return OTHER_ATHLETES;
+    return IS_PRODUCTION ? [] : OTHER_ATHLETES;
   });
 
   const [currentAthlete, setCurrentAthlete] = useState<AthleteProfile>(() => {
     try {
-      const saved = localStorage.getItem('lm_team_athletes_v2');
+      const saved =
+        localStorage.getItem(ATHLETES_STORAGE_KEY) ||
+        localStorage.getItem(LEGACY_ATHLETES_STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) return parsed[0];
@@ -61,14 +80,30 @@ export function useAthletePlans({
   });
 
   // Data states
-  const [nutritionPlan, setNutritionPlan] = useState<NutritionPlan>(INITIAL_NUTRITION_PLAN);
-  const [workoutSplits, setWorkoutSplits] = useState<WorkoutSplit[]>(WORKOUT_SPLITS);
-  const [workoutTemplates, setWorkoutTemplates] = useState<WorkoutTemplate[]>(INITIAL_WORKOUT_TEMPLATES);
-  const [supplements, setSupplements] = useState<SupplementItem[]>(SUPPLEMENT_PROTOCOLS);
-  
+  const [nutritionPlan, setNutritionPlanState] = useState<NutritionPlan>(
+    IS_PRODUCTION ? EMPTY_NUTRITION_PLAN : INITIAL_NUTRITION_PLAN
+  );
+  const [workoutSplits, setWorkoutSplitsState] = useState<WorkoutSplit[]>(
+    IS_PRODUCTION ? [] : WORKOUT_SPLITS
+  );
+  const [workoutTemplates, setWorkoutTemplates] = useState<WorkoutTemplate[]>(
+    IS_PRODUCTION ? [] : INITIAL_WORKOUT_TEMPLATES
+  );
+  const [supplements, setSupplementsState] = useState<SupplementItem[]>(
+    IS_PRODUCTION ? [] : SUPPLEMENT_PROTOCOLS
+  );
+
+  // Refs for safe functional updater resolution without stale closures
+  const nutritionPlanRef = useRef(nutritionPlan);
+  nutritionPlanRef.current = nutritionPlan;
+  const workoutSplitsRef = useRef(workoutSplits);
+  workoutSplitsRef.current = workoutSplits;
+  const supplementsRef = useRef(supplements);
+  supplementsRef.current = supplements;
+
   // Loading & State Machine states per domain
   const [isLoadingPlans, setIsLoadingPlans] = useState<boolean>(false);
-  
+
   const [nutritionSyncState, setNutritionSyncState] = useState<PersistenceSyncState>('salvo');
   const [workoutSyncState, setWorkoutSyncState] = useState<PersistenceSyncState>('salvo');
   const [supplementSyncState, setSupplementSyncState] = useState<PersistenceSyncState>('salvo');
@@ -86,10 +121,10 @@ export function useAthletePlans({
   const currentAthleteIdRef = useRef<string>(currentAthlete?.id || '');
   currentAthleteIdRef.current = currentAthlete?.id || '';
 
-  // Persist athletesList to localStorage
+  // Persist athletesList to unified localStorage key
   useEffect(() => {
     try {
-      localStorage.setItem('lm_team_athletes_v2', JSON.stringify(athletesList));
+      localStorage.setItem(ATHLETES_STORAGE_KEY, JSON.stringify(athletesList));
     } catch {}
   }, [athletesList]);
 
@@ -102,18 +137,10 @@ export function useAthletePlans({
     setIsLoadingPlans(true);
 
     // 1. Limpar o conteúdo anterior imediatamente para não exibir dados de outro atleta
-    setNutritionPlan({
-      dailyTargetCalories: 0,
-      dailyTargetProteinG: 0,
-      dailyTargetCarbsG: 0,
-      dailyTargetFatG: 0,
-      waterIntakeLiters: 0,
-      meals: []
-    });
-    setWorkoutSplits([]);
-    setSupplements([]);
+    setNutritionPlanState(EMPTY_NUTRITION_PLAN);
+    setWorkoutSplitsState([]);
+    setSupplementsState([]);
 
-    // Set state machine to 'carregando'
     setNutritionSyncState('carregando');
     setWorkoutSyncState('carregando');
     setSupplementSyncState('carregando');
@@ -136,18 +163,16 @@ export function useAthletePlans({
           loadAthleteSupplements(userScope, athleteId)
         ]);
 
-        // Se outro atleta foi selecionado durante o carregamento, DESCARTAR resposta obsoleta
         if (activeRequestIdRef.current !== requestId) {
           return;
         }
 
-        setNutritionPlan(nutPlan);
-        setWorkoutSplits(wSplits);
-        setSupplements(supps);
+        setNutritionPlanState(nutPlan);
+        setWorkoutSplitsState(wSplits);
+        setSupplementsState(supps);
 
         const nowStr = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
-        // Check each domain's empty/valid state
         if (!nutPlan.meals || nutPlan.meals.length === 0) {
           setNutritionSyncState('sem_dados');
         } else {
@@ -203,25 +228,21 @@ export function useAthletePlans({
         (q) => q.domain === 'prescription_workout' && q.entityId === athleteId
       );
       const pendingSupplements = queue.filter(
-        (q) => q.domain === 'prescription_supplement' && q.entityId === athleteId
+        (q) => q.domain === 'prescription_supplement'
       );
 
       const nowTime = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
-      // Handle Nutrition
       if (pendingNutrition.length > 0) {
         const hasFail = pendingNutrition.some((q) => q.lastError || (q.retryCount > 0 && !status.isOnline));
         if (hasFail) {
           const failItem = pendingNutrition.find((q) => q.lastError);
           setNutritionSyncState('falha');
           setNutritionError(failItem?.lastErrorMessage || failItem?.lastError || 'Falha ao sincronizar com o Firestore');
-        } else if (status.isSyncing) {
-          setNutritionSyncState('aguardando_envio');
         } else {
           setNutritionSyncState('aguardando_envio');
         }
       } else if (log?.domain === 'prescription_nutrition' && log.type === 'SYNC_SUCCESS') {
-        // Confirmation confirmed!
         setNutritionSyncState('salvo');
         setLastConfirmedNutrition(nowTime);
         setNutritionError(null);
@@ -230,7 +251,6 @@ export function useAthletePlans({
         setNutritionError(log.message || 'Erro na transmissão do plano nutricional');
       }
 
-      // Handle Workout
       if (pendingWorkout.length > 0) {
         const hasFail = pendingWorkout.some((q) => q.lastError || (q.retryCount > 0 && !status.isOnline));
         if (hasFail) {
@@ -249,7 +269,6 @@ export function useAthletePlans({
         setWorkoutError(log.message || 'Erro na transmissão dos treinos');
       }
 
-      // Handle Supplements
       if (pendingSupplements.length > 0) {
         const hasFail = pendingSupplements.some((q) => q.lastError || (q.retryCount > 0 && !status.isOnline));
         if (hasFail) {
@@ -274,24 +293,67 @@ export function useAthletePlans({
     };
   }, []);
 
-  // Scoped setters with persistence & state machine progression
+  // Local-only state + cache updaters (for athlete check-ins & single-item optimistic updates without overwriting prescriptions)
+  const setNutritionPlanLocal = useCallback(
+    (updater: React.SetStateAction<NutritionPlan>) => {
+      const next =
+        typeof updater === 'function'
+          ? (updater as (prev: NutritionPlan) => NutritionPlan)(nutritionPlanRef.current)
+          : updater;
+      setNutritionPlanState(next);
+      const userScope = getUserScope(firebaseUid, userSessionType, prescriberId, currentAthlete.id);
+      athleteDataService.cacheNutritionPlanLocal(userScope, currentAthlete.id, next);
+      return next;
+    },
+    [currentAthlete.id, firebaseUid, userSessionType, prescriberId]
+  );
+
+  const setWorkoutSplitsLocal = useCallback(
+    (updater: React.SetStateAction<WorkoutSplit[]>) => {
+      const next =
+        typeof updater === 'function'
+          ? (updater as (prev: WorkoutSplit[]) => WorkoutSplit[])(workoutSplitsRef.current)
+          : updater;
+      setWorkoutSplitsState(next);
+      const userScope = getUserScope(firebaseUid, userSessionType, prescriberId, currentAthlete.id);
+      athleteDataService.cacheWorkoutSplitsLocal(userScope, currentAthlete.id, next);
+      return next;
+    },
+    [currentAthlete.id, firebaseUid, userSessionType, prescriberId]
+  );
+
+  const setSupplementsLocal = useCallback(
+    (updater: React.SetStateAction<SupplementItem[]>) => {
+      const next =
+        typeof updater === 'function'
+          ? (updater as (prev: SupplementItem[]) => SupplementItem[])(supplementsRef.current)
+          : updater;
+      setSupplementsState(next);
+      const userScope = getUserScope(firebaseUid, userSessionType, prescriberId, currentAthlete.id);
+      athleteDataService.cacheSupplementsLocal(userScope, currentAthlete.id, next);
+      return next;
+    },
+    [currentAthlete.id, firebaseUid, userSessionType, prescriberId]
+  );
+
+  // Scoped prescription setters (support both direct values and functional updaters)
   const updateNutritionPlan = useCallback(
-    async (newPlan: NutritionPlan) => {
+    async (updater: React.SetStateAction<NutritionPlan>) => {
       const athleteId = currentAthlete.id;
-      // 1. Estado imediatamente vai para alterado_localmente
+      const newPlan =
+        typeof updater === 'function'
+          ? (updater as (prev: NutritionPlan) => NutritionPlan)(nutritionPlanRef.current)
+          : updater;
+
       setNutritionSyncState('alterado_localmente');
-      setNutritionPlan(newPlan);
+      setNutritionPlanState(newPlan);
       setNutritionError(null);
 
       try {
         const userScope = getUserScope(firebaseUid, userSessionType, prescriberId, athleteId);
-        // Persist local and enqueue
-        await saveAthleteNutritionPlan(userScope, athleteId, newPlan);
-        
-        // Se estiver online e fila em execução, transiciona para aguardando_envio
+        saveAthleteNutritionPlan(userScope, athleteId, newPlan);
         setNutritionSyncState('aguardando_envio');
-        
-        // Tenta descarregar a fila com confirmação real
+
         const result = await syncService.flushPendingQueueToFirestore({ forceRetry: false });
         if (result && result.success) {
           setNutritionSyncState('salvo');
@@ -307,15 +369,20 @@ export function useAthletePlans({
   );
 
   const updateWorkoutSplits = useCallback(
-    async (newSplits: WorkoutSplit[]) => {
+    async (updater: React.SetStateAction<WorkoutSplit[]>) => {
       const athleteId = currentAthlete.id;
+      const newSplits =
+        typeof updater === 'function'
+          ? (updater as (prev: WorkoutSplit[]) => WorkoutSplit[])(workoutSplitsRef.current)
+          : updater;
+
       setWorkoutSyncState('alterado_localmente');
-      setWorkoutSplits(newSplits);
+      setWorkoutSplitsState(newSplits);
       setWorkoutError(null);
 
       try {
         const userScope = getUserScope(firebaseUid, userSessionType, prescriberId, athleteId);
-        await saveAthleteWorkoutSplits(userScope, athleteId, newSplits);
+        saveAthleteWorkoutSplits(userScope, athleteId, newSplits);
         setWorkoutSyncState('aguardando_envio');
 
         const result = await syncService.flushPendingQueueToFirestore({ forceRetry: false });
@@ -333,15 +400,20 @@ export function useAthletePlans({
   );
 
   const updateSupplements = useCallback(
-    async (newSupplements: SupplementItem[]) => {
+    async (updater: React.SetStateAction<SupplementItem[]>) => {
       const athleteId = currentAthlete.id;
+      const newSupplements =
+        typeof updater === 'function'
+          ? (updater as (prev: SupplementItem[]) => SupplementItem[])(supplementsRef.current)
+          : updater;
+
       setSupplementSyncState('alterado_localmente');
-      setSupplements(newSupplements);
+      setSupplementsState(newSupplements);
       setSupplementError(null);
 
       try {
         const userScope = getUserScope(firebaseUid, userSessionType, prescriberId, athleteId);
-        await saveAthleteSupplements(userScope, athleteId, newSupplements);
+        saveAthleteSupplements(userScope, athleteId, newSupplements);
         setSupplementSyncState('aguardando_envio');
 
         const result = await syncService.flushPendingQueueToFirestore({ forceRetry: false });
@@ -358,7 +430,6 @@ export function useAthletePlans({
     [currentAthlete.id, firebaseUid, userSessionType, prescriberId]
   );
 
-  // Manual retry handler for visible errors
   const retryDomainSync = useCallback(async (domain: 'nutrition' | 'workout' | 'supplements') => {
     if (domain === 'nutrition') {
       setNutritionError(null);
@@ -420,12 +491,15 @@ export function useAthletePlans({
     setCurrentAthlete,
     nutritionPlan,
     setNutritionPlan: updateNutritionPlan,
+    setNutritionPlanLocal,
     workoutSplits,
     setWorkoutSplits: updateWorkoutSplits,
+    setWorkoutSplitsLocal,
     workoutTemplates,
     setWorkoutTemplates,
     supplements,
     setSupplements: updateSupplements,
+    setSupplementsLocal,
     isLoadingPlans,
 
     // Persistence State Machine properties

@@ -54,7 +54,7 @@ export const WorkoutTemplateModal: React.FC<WorkoutTemplateModalProps> = ({
   const [templateName, setTemplateName] = useState(
     activeSplit ? `Modelo: ${activeSplit.name}` : ''
   );
-  const [templateCategory, setTemplateCategory] = useState('Hipertrofia');
+  const [templateCategory, setTemplateCategory] = useState<WorkoutTemplate['category']>('Hipertrofia');
   const [templateDescription, setTemplateDescription] = useState(
     activeSplit ? `Divisão periodizada focada em ${activeSplit.targetMuscleGroups.join(', ')}.` : ''
   );
@@ -462,15 +462,16 @@ export const WorkoutTemplateModal: React.FC<WorkoutTemplateModalProps> = ({
                 </label>
                 <select
                   value={templateCategory}
-                  onChange={(e) => setTemplateCategory(e.target.value)}
+                  onChange={(e) => setTemplateCategory(e.target.value as WorkoutTemplate['category'])}
                   className="w-full px-3.5 py-3 rounded-2xl bg-black/40 border border-white/15 text-white font-bold text-sm focus:outline-none focus:border-amber-500"
                 >
                   <option value="Hipertrofia">Hipertrofia</option>
-                  <option value="Push / Pull / Legs">Push / Pull / Legs</option>
+                  <option value="Cutting / Definição">Cutting / Definição</option>
+                  <option value="Força / Power">Força / Power</option>
                   <option value="FST-7 & Volume">FST-7 & Volume</option>
+                  <option value="Upper / Lower">Upper / Lower</option>
+                  <option value="Push / Pull / Legs">Push / Pull / Legs</option>
                   <option value="Cardio & Queima">Cardio & Queima</option>
-                  <option value="Força & Potência">Força & Potência</option>
-                  <option value="Reabilitação & Core">Reabilitação & Core</option>
                 </select>
               </div>
             </div>

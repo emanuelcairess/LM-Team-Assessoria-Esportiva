@@ -74,7 +74,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const previousData = selectedEvaluationIndex > 0 ? history[selectedEvaluationIndex - 1] : null;
 
   // BMI calculations
-  const bmi = (currentData.weightKg / Math.pow(currentData.heightCm / 100, 2)).toFixed(1);
+  const safeWeightKg = currentData.weightKg ?? athlete.currentWeightKg ?? 70;
+  const safeHeightCm = currentData.heightCm ?? athlete.heightCm ?? 175;
+  const bmi = (safeWeightKg / Math.pow(safeHeightCm / 100, 2)).toFixed(1);
   const bmiNum = parseFloat(bmi);
 
   let bmiClassification = 'Normal (Massa Magra Atlética)';
@@ -113,8 +115,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     }
   };
 
-  const getDelta = (curr: number, prev: number | undefined) => {
-    if (prev === undefined) return null;
+  const getDelta = (curr: number | undefined, prev: number | undefined) => {
+    if (curr === undefined || prev === undefined) return null;
     const diff = Number((curr - prev).toFixed(1));
     if (diff === 0) return { val: '0', isPositive: null };
     return {
@@ -307,7 +309,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <p className="text-2xl sm:text-3xl font-black text-white">
             {currentData.weightKg} <span className="text-xs font-normal text-slate-400">kg</span>
           </p>
-          {previousData && (
+          {previousData && currentData.weightKg !== undefined && previousData.weightKg !== undefined && (
             <div className="flex items-center gap-1 text-[11px] font-bold mt-1">
               {currentData.weightKg > previousData.weightKg ? (
                 <span className="text-emerald-400 flex items-center">

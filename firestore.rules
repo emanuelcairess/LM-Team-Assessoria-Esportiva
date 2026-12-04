@@ -1,259 +1,409 @@
 rules_version = '2';
 
-/**
- * ==============================================================================
- * FIRESTORE SECURITY RULES - LM TEAM ASSESSORIA ESPORTIVA & MÉDICA
- * ==============================================================================
- *
- * ARQUITETURA DE SEGURANÇA ZERO-TRUST COM CONTROLE BASEADO EM PAPÉIS (RBAC/ABAC):
- * 1. Autenticação Obrigatória em Todas as Regras: Nenhum acesso público/anônimo é permitido.
- * 2. Perfis em /users/{uid} com papéis estritos: athlete | coach | nutritionist | doctor | admin.
- * 3. Isolamento Total de Atletas: Cada atleta acessa exclusivamente seus próprios dados de saúde.
- * 4. Acesso Profissional Vinculado: Profissionais só acessam atletas explicitamente atribuídos.
- * 5. Proteção de Governança: Somente administradores criam/removem profissionais e alteram papéis.
- * 6. Imutabilidade e Anti-Privilege Escalation: Bloqueio de elevação de privilégios pelo cliente.
- * 7. Sem fallbacks permissivos (match /{document=**} allow read, write: if false).
- */
+// ==============================================================================
+// Assumed Data Model
+// ==============================================================================
+//
+// This security rules file assumes the following Cloud Firestore data structures
+// for LM Team Assessoria Esportiva & Médica:
+//
+// Collection: /users/{userId}
+//   - Document ID: Firebase Auth UID (validated via isValidId)
+//   - Fields: id, email, name (1..150), role (athlete|coach|nutritionist|doctor|admin),
+//     status (Ativo|Inativo|Pendente), phone, avatar, birthDate, cpf, bio, gender,
+//     createdAt, updatedAt; admin-only: isAdmin, isMaster, athleteId, prescriberId,
+//     assignedAthleteIds (max 500), requiresPasswordChange, passwordChangedAt.
+//   - FORBIDDEN: password, accessPassword, tempPassword.
+//
+// Collection: /athletes/{athleteId} (+ subcollections checkins, exercise_set_checkins,
+//   meal_checkins, supplement_checkins, anthropometric_evaluations)
+//   - Document ID: Athlete ID / UID (validated via isValidId)
+//   - Self-editable by athlete: name, phone, avatar, currentWeightKg, measurementsHistory,
+//     adherencePercentage, notes, updatedAt.
+//   - Subcollection docs enforce isValidId(docId) and athleteId == path {athleteId} when present.
+//   - FORBIDDEN: password, accessPassword, tempPassword.
+//
+// Collection: /prescriptions/{prescriptionType}/athletes/{athleteId} (+ subcollections)
+//   - prescriptionType: workouts (coach) | nutrition (nutritionist) | supplements (doctor|nutritionist)
+//   - Read-only for athlete owner; read/write for modality-authorized linked professional or admin.
+//   - FORBIDDEN: password, accessPassword, tempPassword.
+//
+// Collection: /prescribers/{prescriberId}
+//   - Contains PII (email, phone, birthDate): get restricted to owner, professionals/admins,
+//     or explicitly linked athletes; list restricted to professionals/admins.
+//   - Self-editable by prescriber: name, phone, avatar, bio, crm_crn_cref, updatedAt.
+//   - FORBIDDEN: password, accessPassword, tempPassword.
+//
+// Collections: /exercises/{exerciseId}, /workout_templates/{templateId}, /formula_templates/{templateId}
+//   - Non-PII official catalogs; read for signed-in users, write for professionals/admins.
+//
+// Collection: /admins/{adminId}
+//   - Authoritative admin registry; strictly admin read/write only.
+//
+// Collection: /audit_logs/{logId}
+//   - Append-only audit trail; admin read, signed-in create (actorUid == auth.uid or admin),
+//     immutable (update, delete: if false).
+//
+// Collection: /password_reset_tokens/{tokenHash}
+//   - Strictly Admin SDK only (allow read, write: if false).
+//
+// ==============================================================================
 
 service cloud.firestore {
   match /databases/{database}/documents {
 
     // ==========================================================================
-    // 1. FUNÇÕES AUXILIARES GLOBAIS DE SEGURANÇA E IDENTIDADE
+    // 1. FUNÇÕES AUXILIARES DE SEGURANÇA, IDENTIDADE E VALIDAÇÃO (BAIXO CUSTO)
     // ==========================================================================
 
-    /// Verifica se o usuário está autenticado no Firebase Authentication
     function isSignedIn() {
       return request.auth != null && request.auth.uid != null;
     }
 
-    /// Atalho para dados da requisição de entrada
+    function isAuthenticated() {
+      return isSignedIn();
+    }
+
+    function isOwner(userId) {
+      return request.auth.uid == userId;
+    }
+
     function incoming() {
       return request.resource.data;
     }
 
-    /// Atalho para dados existentes no documento
     function existing() {
       return resource.data;
     }
 
-    /// Validação estrita de formato e tamanho de IDs para prevenir injeção (ID Poisoning)
+    /// Leitura segura de campo string em mapa sem lançar erro de avaliação
+    function mapStr(m, k) {
+      return k in m && m[k] is string ? m[k] : '';
+    }
+
+    /// Verificação segura de pertinência em campo lista de mapa
+    function mapListHas(m, k, v) {
+      return k in m && m[k] is list && v in m[k];
+    }
+
+    /// Validação estrita de formato e tamanho de IDs para prevenir ID Poisoning
     function isValidId(id) {
       return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-\\.]+$');
     }
 
-    /// Verifica se o documento de perfil /users/{uid} existe para o usuário autenticado
-    function hasUserDoc() {
-      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    /// Proíbe persistência de senhas/segredos em qualquer documento do Firestore
+    function hasNoSecretFields() {
+      return !incoming().keys().hasAny(['password', 'accessPassword', 'tempPassword']);
     }
 
-    /// Obtém os dados do documento /users/{uid}
+    /// Valida campo string opcional (ausente, null ou string até maxLen)
+    function isOptStr(data, field, maxLen) {
+      return !(field in data) ||
+        data[field] == null ||
+        (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    /// Valida formato e tamanho de e-mail
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() >= 3 &&
+        email.size() <= 254 &&
+        email.matches('^[a-zA-Z0-9._%+\\-]+@[a-zA-Z0-9.\\-]+\\.[a-zA-Z]{2,}$');
+    }
+
+    /// Valida avatar (URL http(s) ou imagem base64 comprimida, bloqueando SVG/XSS e DoS 1MB)
+    function isValidAvatar(val) {
+      return val is string && (
+        val.size() == 0 ||
+        (val.size() <= 2048 && val.matches('^https?://.*')) ||
+        (val.size() <= 350000 && val.matches('^data:image/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$'))
+      );
+    }
+
+    function hasUserDoc() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
     function getUserData() {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
 
-    /// Retorna o role do usuário autenticado ou 'none'
+    function isUserDocAdmin(u) {
+      return 'role' in u && u.role == 'admin' && 'isAdmin' in u && u.isAdmin == true;
+    }
+
+    /// Fast-path via Custom Claim assinado (request.auth.token.role) com fallback em /users/{uid}
     function getUserRole() {
-      return hasUserDoc() && getUserData().role is string ? getUserData().role : 'none';
+      let tokenRole = mapStr(request.auth.token, 'role');
+      return tokenRole in ['admin', 'coach', 'nutritionist', 'doctor', 'athlete']
+        ? tokenRole
+        : (hasUserDoc() ? mapStr(getUserData(), 'role') : 'none');
     }
 
     /// Verifica se o usuário é Administrador Geral do Sistema
-    /// FONTE CENTRALIZADA DE AUTORIZAÇÃO: Registro em /admins/{uid}, /users/{uid} (role=admin e isAdmin=true)
-    /// ou Custom Claim 'admin' emitido pelo Admin SDK.
-    /// NUNCA concede privilégios automaticamente por endereço de e-mail.
+    /// Fontes: Custom Claims ('admin' ou role=='admin'), /admins/{uid}, ou /users/{uid} (role=='admin' && isAdmin==true).
+    /// NUNCA concede privilégios por endereço de e-mail.
     function isAdmin() {
       return isSignedIn() && (
+        ('admin' in request.auth.token && request.auth.token.admin == true) ||
+        ('role' in request.auth.token && request.auth.token.role == 'admin') ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
-        (hasUserDoc() && getUserData().role == 'admin' && getUserData().isAdmin == true) ||
-        (request.auth.token.get('admin', false) == true)
+        (hasUserDoc() && isUserDocAdmin(getUserData()))
       );
     }
 
-    /// Verifica se o usuário é Coach / Treinador
-    function isCoach() {
-      return isSignedIn() && (getUserRole() == 'coach' || isAdmin());
-    }
-
-    /// Verifica se o usuário é Nutricionista
-    function isNutritionist() {
-      return isSignedIn() && (getUserRole() == 'nutritionist' || isAdmin());
-    }
-
-    /// Verifica se o usuário é Médico do Esporte / Endocrinologista
-    function isDoctor() {
-      return isSignedIn() && (getUserRole() == 'doctor' || isAdmin());
-    }
-
-    /// Verifica se o usuário é qualquer Profissional de Saúde/Esporte ou Admin
+    /// Verifica se o usuário é qualquer Profissional de Saúde/Esporte ou Admin (sem chamadas redundantes)
     function isProfessional() {
-      return isCoach() || isNutritionist() || isDoctor() || isAdmin();
+      return isSignedIn() && (
+        getUserRole() in ['coach', 'nutritionist', 'doctor'] || isAdmin()
+      );
     }
 
-    /// Verifica se o usuário autenticado é o próprio Atleta dono do registro
     function isAthleteOwner(athleteId) {
-      return isSignedIn() && (
-        request.auth.uid == athleteId ||
-        (hasUserDoc() && getUserData().athleteId == athleteId)
-      );
+      return request.auth.uid == athleteId ||
+        (hasUserDoc() && mapStr(getUserData(), 'athleteId') == athleteId);
     }
 
-    /// Verifica se o usuário autenticado é o Prescritor dono do registro
     function isPrescriberOwner(prescriberId) {
-      return isSignedIn() && (
-        request.auth.uid == prescriberId ||
-        (hasUserDoc() && getUserData().prescriberId == prescriberId)
-      );
+      return request.auth.uid == prescriberId ||
+        (hasUserDoc() && mapStr(getUserData(), 'prescriberId') == prescriberId);
     }
 
-    /// Verifica se o profissional autenticado está explicitamente vinculado ao Atleta
+    function getCallerAthleteId() {
+      let athId = hasUserDoc() ? mapStr(getUserData(), 'athleteId') : '';
+      return athId.size() > 0 && isValidId(athId) ? athId : request.auth.uid;
+    }
+
+    function isInUserAssignedAthletes(athleteId) {
+      return hasUserDoc() && mapListHas(getUserData(), 'assignedAthleteIds', athleteId);
+    }
+
+    function checkAnyAthleteLink(ath) {
+      let uid = request.auth.uid;
+      return mapStr(ath, 'coachId') == uid ||
+        mapStr(ath, 'nutritionistId') == uid ||
+        mapStr(ath, 'doctorId') == uid ||
+        mapListHas(ath, 'assignedPrescriberIds', uid);
+    }
+
+    function checkAthleteLinks(ath, field1, field2) {
+      let uid = request.auth.uid;
+      return (field1 != '' && mapStr(ath, field1) == uid) ||
+        (field2 != '' && mapStr(ath, field2) == uid) ||
+        mapListHas(ath, 'assignedPrescriberIds', uid);
+    }
+
+    function isAthleteDocLinked(athleteId, field1, field2) {
+      return exists(/databases/$(database)/documents/athletes/$(athleteId)) &&
+        checkAthleteLinks(get(/databases/$(database)/documents/athletes/$(athleteId)).data, field1, field2);
+    }
+
+    function isPrescriberInAthleteDoc(ath, prescriberId) {
+      return mapStr(ath, 'coachId') == prescriberId ||
+        mapStr(ath, 'nutritionistId') == prescriberId ||
+        mapStr(ath, 'doctorId') == prescriberId ||
+        mapListHas(ath, 'assignedPrescriberIds', prescriberId);
+    }
+
+    /// Verifica se o atleta autenticado está explicitamente vinculado ao prescritor
+    function isAthleteLinkedToPrescriber(prescriberId) {
+      let athId = getCallerAthleteId();
+      return isValidId(athId) &&
+        exists(/databases/$(database)/documents/athletes/$(athId)) &&
+        isPrescriberInAthleteDoc(get(/databases/$(database)/documents/athletes/$(athId)).data, prescriberId);
+    }
+
+    /// Verifica se o profissional não-admin está explicitamente vinculado ao Atleta
     function isLinkedProfessional(athleteId) {
-      return isSignedIn() && (
-        isAdmin() ||
-        (isProfessional() && (
-          // 1. Verificação na lista assignedAthleteIds do profissional
-          (hasUserDoc() && getUserData().assignedAthleteIds is list && athleteId in getUserData().assignedAthleteIds) ||
-          // 2. Verificação nos campos diretos do documento do atleta
-          (exists(/databases/$(database)/documents/athletes/$(athleteId)) && (
-            get(/databases/$(database)/documents/athletes/$(athleteId)).data.coachId == request.auth.uid ||
-            get(/databases/$(database)/documents/athletes/$(athleteId)).data.nutritionistId == request.auth.uid ||
-            get(/databases/$(database)/documents/athletes/$(athleteId)).data.doctorId == request.auth.uid ||
-            (get(/databases/$(database)/documents/athletes/$(athleteId)).data.assignedPrescriberIds is list &&
-             get(/databases/$(database)/documents/athletes/$(athleteId)).data.assignedPrescriberIds.hasAny([request.auth.uid]))
-          ))
+      let role = getUserRole();
+      return role in ['coach', 'nutritionist', 'doctor'] && (
+        isInUserAssignedAthletes(athleteId) ||
+        (exists(/databases/$(database)/documents/athletes/$(athleteId)) &&
+         checkAnyAthleteLink(get(/databases/$(database)/documents/athletes/$(athleteId)).data))
+      );
+    }
+
+    /// Valida vínculo e papel profissional para a modalidade específica (workouts|nutrition|supplements)
+    function canProfessionalAccessModality(prescriptionType, athleteId) {
+      let role = getUserRole();
+      return (
+        (prescriptionType == 'workouts' && role == 'coach' && (
+          isInUserAssignedAthletes(athleteId) ||
+          isAthleteDocLinked(athleteId, 'coachId', '')
+        )) ||
+        (prescriptionType == 'nutrition' && role == 'nutritionist' && (
+          isInUserAssignedAthletes(athleteId) ||
+          isAthleteDocLinked(athleteId, 'nutritionistId', '')
+        )) ||
+        (prescriptionType == 'supplements' && role in ['doctor', 'nutritionist'] && (
+          isInUserAssignedAthletes(athleteId) ||
+          isAthleteDocLinked(athleteId, 'doctorId', 'nutritionistId')
         ))
       );
     }
 
-    /// Verifica se o coach autenticado está explicitamente vinculado ao Atleta
-    function isLinkedCoach(athleteId) {
-      return isSignedIn() && (
-        isAdmin() ||
-        (isCoach() && (
-          // 1. Verificação na lista assignedAthleteIds do usuário coach
-          (hasUserDoc() && getUserData().assignedAthleteIds is list && athleteId in getUserData().assignedAthleteIds) ||
-          // 2. Verificação nos campos diretos do atleta (coachId ou assignedPrescriberIds)
-          (exists(/databases/$(database)/documents/athletes/$(athleteId)) && (
-            get(/databases/$(database)/documents/athletes/$(athleteId)).data.coachId == request.auth.uid ||
-            (get(/databases/$(database)/documents/athletes/$(athleteId)).data.assignedPrescriberIds is list &&
-             get(/databases/$(database)/documents/athletes/$(athleteId)).data.assignedPrescriberIds.hasAny([request.auth.uid]))
-          ))
-        ))
-      );
-    }
-
-    /// Verifica se o nutricionista autenticado está explicitamente vinculado ao Atleta
-    function isLinkedNutritionist(athleteId) {
-      return isSignedIn() && (
-        isAdmin() ||
-        (isNutritionist() && (
-          // 1. Verificação na lista assignedAthleteIds do usuário nutricionista
-          (hasUserDoc() && getUserData().assignedAthleteIds is list && athleteId in getUserData().assignedAthleteIds) ||
-          // 2. Verificação nos campos diretos do atleta (nutritionistId ou assignedPrescriberIds)
-          (exists(/databases/$(database)/documents/athletes/$(athleteId)) && (
-            get(/databases/$(database)/documents/athletes/$(athleteId)).data.nutritionistId == request.auth.uid ||
-            (get(/databases/$(database)/documents/athletes/$(athleteId)).data.assignedPrescriberIds is list &&
-             get(/databases/$(database)/documents/athletes/$(athleteId)).data.assignedPrescriberIds.hasAny([request.auth.uid]))
-          ))
-        ))
-      );
-    }
-
-    /// Verifica se o médico ou nutricionista autenticado está vinculado ao Atleta para manipulados/suplementação
-    function isLinkedSupplementPrescriber(athleteId) {
-      return isSignedIn() && (
-        isAdmin() ||
-        ((isDoctor() || isNutritionist()) && (
-          // 1. Verificação na lista assignedAthleteIds do prescritor
-          (hasUserDoc() && getUserData().assignedAthleteIds is list && athleteId in getUserData().assignedAthleteIds) ||
-          // 2. Verificação nos campos diretos do atleta (doctorId, nutritionistId ou assignedPrescriberIds)
-          (exists(/databases/$(database)/documents/athletes/$(athleteId)) && (
-            get(/databases/$(database)/documents/athletes/$(athleteId)).data.doctorId == request.auth.uid ||
-            get(/databases/$(database)/documents/athletes/$(athleteId)).data.nutritionistId == request.auth.uid ||
-            (get(/databases/$(database)/documents/athletes/$(athleteId)).data.assignedPrescriberIds is list &&
-             get(/databases/$(database)/documents/athletes/$(athleteId)).data.assignedPrescriberIds.hasAny([request.auth.uid]))
-          ))
-        ))
-      );
-    }
-
-    /// Valida acesso estrito por modalidade de prescrição (workouts, nutrition, supplements)
-    /// Garante que somente profissionais com papel compatível e vínculo ativo possam acessar/modificar
+    /// Valida acesso estrito por modalidade de prescrição (sem reavaliar isAdmin múltiplas vezes)
     function canAccessPrescriptionModality(prescriptionType, athleteId, isWrite) {
-      return prescriptionType == 'workouts'
-        ? (isWrite ? isLinkedCoach(athleteId) : (isAthleteOwner(athleteId) || isLinkedCoach(athleteId)))
-        : prescriptionType == 'nutrition'
-        ? (isWrite ? isLinkedNutritionist(athleteId) : (isAthleteOwner(athleteId) || isLinkedNutritionist(athleteId)))
-        : prescriptionType == 'supplements'
-        ? (isWrite ? isLinkedSupplementPrescriber(athleteId) : (isAthleteOwner(athleteId) || isLinkedSupplementPrescriber(athleteId)))
-        : isAdmin();
+      return (!isWrite && prescriptionType in ['workouts', 'nutrition', 'supplements'] && isAthleteOwner(athleteId)) ||
+        isAdmin() ||
+        canProfessionalAccessModality(prescriptionType, athleteId);
+    }
+
+    // ==========================================================================
+    // 1B. VALIDADORES DE DOMÍNIO CONCISOS (APLICADOS EM CREATE E UPDATE)
+    // ==========================================================================
+
+    function isValidUserPayload(data, userId) {
+      return hasNoSecretFields() &&
+        data.keys().size() <= 30 &&
+        (!('id' in data) || data.id == userId) &&
+        (!('email' in data) || isValidEmail(data.email)) &&
+        (!('name' in data) || (data.name is string && data.name.size() >= 1 && data.name.size() <= 150)) &&
+        ('role' in data && data.role in ['athlete', 'coach', 'nutritionist', 'doctor', 'admin']) &&
+        (!('status' in data) || data.status in ['Ativo', 'Inativo', 'Pendente']) &&
+        isOptStr(data, 'phone', 32) &&
+        isOptStr(data, 'bio', 1000) &&
+        isOptStr(data, 'cpf', 20) &&
+        isOptStr(data, 'birthDate', 32) &&
+        isOptStr(data, 'gender', 32) &&
+        (!('avatar' in data) || data.avatar == null || isValidAvatar(data.avatar)) &&
+        (!('isAdmin' in data) || data.isAdmin is bool) &&
+        (!('isMaster' in data) || data.isMaster is bool) &&
+        (!('requiresPasswordChange' in data) || data.requiresPasswordChange is bool) &&
+        (!('assignedAthleteIds' in data) || (data.assignedAthleteIds is list && data.assignedAthleteIds.size() <= 500));
+    }
+
+    function isValidAthletePayload(data, athleteId) {
+      return hasNoSecretFields() &&
+        data.keys().size() <= 60 &&
+        (!('id' in data) || data.id == athleteId) &&
+        (!('name' in data) || (data.name is string && data.name.size() >= 1 && data.name.size() <= 150)) &&
+        (!('status' in data) || data.status in ['Ativo', 'Inativo', 'Em Avaliação', 'Fase de Pico', 'Pendente']) &&
+        isOptStr(data, 'phone', 32) &&
+        isOptStr(data, 'notes', 5000) &&
+        (!('avatar' in data) || data.avatar == null || isValidAvatar(data.avatar)) &&
+        (!('currentWeightKg' in data) || data.currentWeightKg == null || (data.currentWeightKg is number && data.currentWeightKg >= 0 && data.currentWeightKg <= 500)) &&
+        (!('adherencePercentage' in data) || data.adherencePercentage == null || (data.adherencePercentage is number && data.adherencePercentage >= 0 && data.adherencePercentage <= 100)) &&
+        (!('measurementsHistory' in data) || (data.measurementsHistory is list && data.measurementsHistory.size() <= 500)) &&
+        (!('assignedPrescriberIds' in data) || (data.assignedPrescriberIds is list && data.assignedPrescriberIds.size() <= 50));
+    }
+
+    function isValidCheckinPayload(data, athleteId, docId) {
+      return hasNoSecretFields() &&
+        isValidId(athleteId) &&
+        isValidId(docId) &&
+        data.keys().size() <= 40 &&
+        (!('id' in data) || isValidId(data.id)) &&
+        (!('athleteId' in data) || data.athleteId == athleteId) &&
+        isOptStr(data, 'notes', 5000) &&
+        (!('weightKgLogged' in data) || data.weightKgLogged == null || (data.weightKgLogged is number && data.weightKgLogged >= 0 && data.weightKgLogged <= 2000)) &&
+        (!('isCompleted' in data) || data.isCompleted is bool);
+    }
+
+    function isValidPrescriptionPayload(data, athleteId) {
+      return hasNoSecretFields() &&
+        data.keys().size() <= 50 &&
+        (!('athleteId' in data) || data.athleteId == athleteId) &&
+        (!('id' in data) || isValidId(data.id)) &&
+        isOptStr(data, 'splitName', 200) &&
+        isOptStr(data, 'name', 200) &&
+        isOptStr(data, 'doctorNotes', 5000) &&
+        (!('splits' in data) || (data.splits is list && data.splits.size() <= 30)) &&
+        (!('meals' in data) || (data.meals is list && data.meals.size() <= 30)) &&
+        (!('calories' in data) || (data.calories is number && data.calories >= 0 && data.calories <= 25000));
+    }
+
+    function isValidPrescriberPayload(data, prescriberId) {
+      return hasNoSecretFields() &&
+        data.keys().size() <= 30 &&
+        (!('id' in data) || data.id == prescriberId) &&
+        (!('name' in data) || (data.name is string && data.name.size() >= 1 && data.name.size() <= 150)) &&
+        (!('roleType' in data) || (data.roleType is string && data.roleType.size() >= 1 && data.roleType.size() <= 100)) &&
+        isOptStr(data, 'phone', 32) &&
+        isOptStr(data, 'bio', 2000) &&
+        isOptStr(data, 'crm_crn_cref', 64) &&
+        (!('avatar' in data) || data.avatar == null || isValidAvatar(data.avatar)) &&
+        (!('isMaster' in data) || data.isMaster is bool) &&
+        (!('isAdmin' in data) || data.isAdmin is bool) &&
+        (!('requiresPasswordChange' in data) || data.requiresPasswordChange is bool);
+    }
+
+    function isValidExercisePayload(data, exerciseId) {
+      return hasNoSecretFields() &&
+        data.keys().size() <= 25 &&
+        (!('id' in data) || data.id == exerciseId) &&
+        ('name' in data && data.name is string && data.name.size() >= 1 && data.name.size() <= 200) &&
+        ('targetMuscle' in data && data.targetMuscle is string && data.targetMuscle.size() >= 1 && data.targetMuscle.size() <= 100) &&
+        isOptStr(data, 'technicalNotes', 3000) &&
+        (!('defaultRestSeconds' in data) || (data.defaultRestSeconds is number && data.defaultRestSeconds >= 0 && data.defaultRestSeconds <= 3600)) &&
+        (!('tags' in data) || (data.tags is list && data.tags.size() <= 30));
+    }
+
+    function isValidTemplatePayload(data, templateId) {
+      return hasNoSecretFields() &&
+        data.keys().size() <= 30 &&
+        (!('id' in data) || data.id == templateId) &&
+        (!('name' in data) || (data.name is string && data.name.size() >= 1 && data.name.size() <= 200)) &&
+        isOptStr(data, 'description', 3000) &&
+        isOptStr(data, 'doctorNotes', 5000) &&
+        (!('ingredients' in data) || (data.ingredients is list && data.ingredients.size() <= 100));
+    }
+
+    function isValidAuditLogPayload(data) {
+      return hasNoSecretFields() &&
+        data.keys().hasOnly([
+          'id', 'actorUid', 'actorEmail', 'action', 'resource',
+          'resourceId', 'timestamp', 'details', 'changes', 'ip'
+        ]) &&
+        ('actorUid' in data && isValidId(data.actorUid)) &&
+        ('action' in data && data.action is string && data.action.size() >= 1 && data.action.size() <= 100) &&
+        ('resource' in data && data.resource is string && data.resource.size() >= 1 && data.resource.size() <= 100) &&
+        ('resourceId' in data && data.resourceId is string && data.resourceId.size() >= 1 && data.resourceId.size() <= 256) &&
+        isOptStr(data, 'details', 2000) &&
+        (!('changes' in data) || data.changes is map);
     }
 
     // ==========================================================================
     // 2. REGRAS PARA PERFIS DE USUÁRIO: /users/{userId}
     // ==========================================================================
     match /users/{userId} {
-      // Leitura: O próprio usuário, Administrador ou profissional vinculado ao atleta
-      allow get: if isSignedIn() && (
-        request.auth.uid == userId ||
+      allow get: if isSignedIn() && isValidId(userId) && (
+        isOwner(userId) ||
         isAdmin() ||
         isLinkedProfessional(userId)
       );
 
-      // Listagem: Apenas Administradores
       allow list: if isAdmin();
 
-      // Criação de perfil (Autocadastro com Lista Explícita de Campos Permitidos):
-      // - Administrador pode criar qualquer perfil
-      // - Usuário novo autenticado pode criar APENAS seu próprio perfil com role 'athlete'
-      // - PROÍBE expressamente: isAdmin, isMaster, athleteId, prescriberId e assignedAthleteIds fornecidos livremente pelo usuário
-      // - Vínculos e privilégios devem ser definidos APENAS por operação administrativa autorizada
-      allow create: if isSignedIn() && isValidId(userId) && (
-        isAdmin() ||
+      // Autocadastro: apenas role 'athlete' com lista explícita de campos permitidos
+      // Proíbe isAdmin, isMaster, athleteId, prescriberId, assignedAthleteIds, requiresPasswordChange e senhas
+      allow create: if isSignedIn() && isValidId(userId) && isValidUserPayload(incoming(), userId) && (
         (
-          request.auth.uid == userId &&
+          isOwner(userId) &&
           incoming().id == userId &&
-          incoming().email is string &&
+          'email' in incoming() &&
+          'name' in incoming() &&
           incoming().role == 'athlete' &&
-          // Proíbe campos de privilégio e vínculos fornecidos livremente pelo usuário
-          !incoming().keys().hasAny([
-            'isAdmin', 'isMaster', 'athleteId', 'prescriberId', 'assignedAthleteIds'
-          ]) &&
-          // Lista explícita de campos permitidos no autocadastro (impede qualquer campo estranho/arbitrário)
-          incoming().diff({}).affectedKeys().hasOnly([
+          incoming().keys().hasOnly([
             'id', 'email', 'name', 'role', 'status',
             'createdAt', 'updatedAt', 'phone', 'avatar',
             'birthDate', 'cpf', 'bio', 'gender'
           ])
-        )
+        ) ||
+        isAdmin()
       );
 
-      // Atualização de perfil:
-      // - Administrador: atualização irrestrita de roles e atribuições
-      // - Próprio usuário: pode atualizar APENAS campos cadastrais não-sensíveis
-      // - athleteId REMOVIDO expressamente da lista de campos editáveis pelo próprio usuário
-      // - Proíbe expressamente adulteração de privilégios e vínculos
-      allow update: if isSignedIn() && (
-        isAdmin() ||
+      // Atualização: próprio usuário edita apenas campos cadastrais básicos (sem senhas/requiresPasswordChange/vínculos/roles)
+      allow update: if isSignedIn() && isValidId(userId) && isValidUserPayload(incoming(), userId) && (
         (
-          request.auth.uid == userId &&
-          // Garante que o role e status não sofram adulteração pelo cliente comum
-          incoming().role == existing().role &&
-          (!existing().keys().hasAny(['isAdmin']) || incoming().isAdmin == existing().isAdmin) &&
-          (!existing().keys().hasAny(['isMaster']) || incoming().isMaster == existing().isMaster) &&
-          // Proíbe alteração arbitrária de vínculos e privilégios
-          !incoming().diff(existing()).affectedKeys().hasAny([
-            'isAdmin', 'isMaster', 'athleteId', 'prescriberId', 'assignedAthleteIds', 'role', 'id', 'email'
-          ]) &&
-          // Lista explícita de campos editáveis pelo próprio usuário (athleteId REMOVIDO)
+          isOwner(userId) &&
           incoming().diff(existing()).affectedKeys().hasOnly([
-            'name', 'phone', 'avatar', 'birthDate', 'cpf', 'bio',
-            'gender', 'updatedAt', 'accessPassword', 'passwordChangedAt',
-            'requiresPasswordChange'
+            'name', 'phone', 'avatar', 'birthDate', 'cpf', 'bio', 'gender', 'updatedAt'
           ])
-        )
+        ) ||
+        isAdmin()
       );
 
-      // Exclusão: Apenas Administrador
       allow delete: if isAdmin();
     }
 
@@ -261,110 +411,111 @@ service cloud.firestore {
     // 3. REGRAS PARA ATLETAS E DADOS CLÍNICOS / ESPORTIVOS: /athletes/{athleteId}
     // ==========================================================================
     match /athletes/{athleteId} {
-      // Leitura: O próprio atleta, Administrador ou profissional de saúde/esporte vinculado
-      allow get: if isSignedIn() && (
+      allow get: if isSignedIn() && isValidId(athleteId) && (
         isAthleteOwner(athleteId) ||
+        isAdmin() ||
         isLinkedProfessional(athleteId)
       );
 
-      // Listagem: Restrita estritamente aos vínculos autorizados e Administrador (Zero consulta ampla)
+      // Listagem alinhada estritamente às queries relacionais do cliente e Administrador
       allow list: if isSignedIn() && (
         isAdmin() ||
-        (isProfessional() && (
+        (getUserRole() in ['coach', 'nutritionist', 'doctor'] && (
           resource.data.coachId == request.auth.uid ||
           resource.data.nutritionistId == request.auth.uid ||
           resource.data.doctorId == request.auth.uid ||
-          (resource.data.assignedPrescriberIds is list && resource.data.assignedPrescriberIds.hasAny([request.auth.uid]))
+          (resource.data.assignedPrescriberIds is list && request.auth.uid in resource.data.assignedPrescriberIds)
         )) ||
         (resource.data.id == request.auth.uid) ||
-        (hasUserDoc() && getUserData().athleteId == resource.data.id)
+        (hasUserDoc() && mapStr(getUserData(), 'athleteId') == resource.data.id)
       );
 
-      // Criação: Apenas Administradores e Profissionais da Assessoria
-      allow create: if isProfessional() && isValidId(athleteId);
+      allow create: if isProfessional() && isValidId(athleteId) && isValidAthletePayload(incoming(), athleteId);
 
-      // Atualização:
-      // - Administrador ou Profissional Vinculado: atualização completa de planos e dados clínicos
-      // - Próprio Atleta: pode atualizar apenas métricas corporais pessoais e dados cadastrais
-      allow update: if isSignedIn() && (
-        isAdmin() ||
-        isLinkedProfessional(athleteId) ||
+      // Atualização: checa isAthleteOwner primeiro (fast-path); affectedKeys().hasOnly garante imutabilidade de vínculos/status/senhas
+      allow update: if isSignedIn() && isValidId(athleteId) && isValidAthletePayload(incoming(), athleteId) && (
         (
           isAthleteOwner(athleteId) &&
-          // Bloqueia alteração de coachId, nutritionistId, doctorId ou status pelo atleta
-          incoming().status == existing().status &&
-          (!existing().keys().hasAny(['coachId']) || incoming().coachId == existing().coachId) &&
-          (!existing().keys().hasAny(['nutritionistId']) || incoming().nutritionistId == existing().nutritionistId) &&
-          (!existing().keys().hasAny(['doctorId']) || incoming().doctorId == existing().doctorId) &&
           incoming().diff(existing()).affectedKeys().hasOnly([
             'name', 'phone', 'avatar', 'currentWeightKg', 'measurementsHistory',
-            'adherencePercentage', 'notes', 'updatedAt', 'accessPassword', 'passwordChangedAt'
+            'adherencePercentage', 'notes', 'updatedAt'
           ])
-        )
+        ) ||
+        isAdmin() ||
+        isLinkedProfessional(athleteId)
       );
 
-      // Exclusão de Atleta: Apenas Administrador
       allow delete: if isAdmin();
 
       // ------------------------------------------------------------------------
       // SUBCOLEÇÕES DO ATLETA (Check-ins de Treino, Dieta, Suplementos e Antropometria)
       // ------------------------------------------------------------------------
       match /checkins/{checkinId} {
-        allow read: if isSignedIn() && (isAthleteOwner(athleteId) || isLinkedProfessional(athleteId));
-        allow create, update: if isSignedIn() && (isAthleteOwner(athleteId) || isLinkedProfessional(athleteId));
-        allow delete: if isSignedIn() && (isAthleteOwner(athleteId) || isAdmin());
+        allow read: if isSignedIn() && isValidId(athleteId) && (isAthleteOwner(athleteId) || isAdmin() || isLinkedProfessional(athleteId));
+        allow create, update: if isSignedIn() &&
+          (isAthleteOwner(athleteId) || isAdmin() || isLinkedProfessional(athleteId)) &&
+          isValidCheckinPayload(incoming(), athleteId, checkinId);
+        allow delete: if isSignedIn() && isValidId(athleteId) && (isAthleteOwner(athleteId) || isAdmin());
       }
 
       match /exercise_set_checkins/{checkinId} {
-        allow read: if isSignedIn() && (isAthleteOwner(athleteId) || isLinkedProfessional(athleteId));
-        allow create, update: if isSignedIn() && (isAthleteOwner(athleteId) || isLinkedProfessional(athleteId));
-        allow delete: if isSignedIn() && (isAthleteOwner(athleteId) || isAdmin());
+        allow read: if isSignedIn() && isValidId(athleteId) && (isAthleteOwner(athleteId) || isAdmin() || isLinkedProfessional(athleteId));
+        allow create, update: if isSignedIn() &&
+          (isAthleteOwner(athleteId) || isAdmin() || isLinkedProfessional(athleteId)) &&
+          isValidCheckinPayload(incoming(), athleteId, checkinId);
+        allow delete: if isSignedIn() && isValidId(athleteId) && (isAthleteOwner(athleteId) || isAdmin());
       }
 
       match /meal_checkins/{checkinId} {
-        allow read: if isSignedIn() && (isAthleteOwner(athleteId) || isLinkedProfessional(athleteId));
-        allow create, update: if isSignedIn() && (isAthleteOwner(athleteId) || isLinkedProfessional(athleteId));
-        allow delete: if isSignedIn() && (isAthleteOwner(athleteId) || isAdmin());
+        allow read: if isSignedIn() && isValidId(athleteId) && (isAthleteOwner(athleteId) || isAdmin() || isLinkedProfessional(athleteId));
+        allow create, update: if isSignedIn() &&
+          (isAthleteOwner(athleteId) || isAdmin() || isLinkedProfessional(athleteId)) &&
+          isValidCheckinPayload(incoming(), athleteId, checkinId);
+        allow delete: if isSignedIn() && isValidId(athleteId) && (isAthleteOwner(athleteId) || isAdmin());
       }
 
       match /supplement_checkins/{checkinId} {
-        allow read: if isSignedIn() && (isAthleteOwner(athleteId) || isLinkedProfessional(athleteId));
-        allow create, update: if isSignedIn() && (isAthleteOwner(athleteId) || isLinkedProfessional(athleteId));
-        allow delete: if isSignedIn() && (isAthleteOwner(athleteId) || isAdmin());
+        allow read: if isSignedIn() && isValidId(athleteId) && (isAthleteOwner(athleteId) || isAdmin() || isLinkedProfessional(athleteId));
+        allow create, update: if isSignedIn() &&
+          (isAthleteOwner(athleteId) || isAdmin() || isLinkedProfessional(athleteId)) &&
+          isValidCheckinPayload(incoming(), athleteId, checkinId);
+        allow delete: if isSignedIn() && isValidId(athleteId) && (isAthleteOwner(athleteId) || isAdmin());
       }
 
       match /anthropometric_evaluations/{evalId} {
-        allow read: if isSignedIn() && (isAthleteOwner(athleteId) || isLinkedProfessional(athleteId));
-        allow create, update: if isSignedIn() && (isAthleteOwner(athleteId) || isLinkedProfessional(athleteId));
-        allow delete: if isAdmin() || (isSignedIn() && isAthleteOwner(athleteId));
+        allow read: if isSignedIn() && isValidId(athleteId) && (isAthleteOwner(athleteId) || isAdmin() || isLinkedProfessional(athleteId));
+        allow create, update: if isSignedIn() &&
+          (isAthleteOwner(athleteId) || isAdmin() || isLinkedProfessional(athleteId)) &&
+          isValidCheckinPayload(incoming(), athleteId, evalId);
+        allow delete: if isSignedIn() && isValidId(athleteId) && (isAthleteOwner(athleteId) || isAdmin());
       }
     }
 
     // ==========================================================================
     // 4. REGRAS PARA PRESCRIÇÕES OFICIAIS (Treinos, Nutrição e Manipulados)
     // /prescriptions/{prescriptionType}/athletes/{athleteId}
-    // ACESSO ESTRITAMENTE VINCULADO E AUTORIZADO POR MODALIDADE (ZERO ACESSO AMPLO)
     // ==========================================================================
     match /prescriptions/{prescriptionType}/athletes/{athleteId} {
-      // Leitura: O atleta dono da prescrição (somente-leitura) ou profissional com vínculo e papel na modalidade
-      allow get: if isSignedIn() && isValidId(athleteId) && canAccessPrescriptionModality(prescriptionType, athleteId, false);
+      allow get, list: if isSignedIn() && isValidId(athleteId) && canAccessPrescriptionModality(prescriptionType, athleteId, false);
 
-      // Listagem: Restrita aos vínculos autorizados e admins
-      allow list: if isSignedIn() && isValidId(athleteId) && canAccessPrescriptionModality(prescriptionType, athleteId, false);
+      allow create, update: if isSignedIn() &&
+        isValidId(athleteId) &&
+        canAccessPrescriptionModality(prescriptionType, athleteId, true) &&
+        isValidPrescriptionPayload(incoming(), athleteId);
 
-      // Criação, Edição e Exclusão: Estritamente reservada para o Profissional Vinculado e Autorizado na Modalidade (ou Admin)
-      // Atletas são estritamente PROIBIDOS de modificar suas prescrições oficiais
-      allow create, update, delete: if isSignedIn() && isValidId(athleteId) && canAccessPrescriptionModality(prescriptionType, athleteId, true);
+      allow delete: if isSignedIn() && isValidId(athleteId) && canAccessPrescriptionModality(prescriptionType, athleteId, true);
 
-      // Subcoleções aninhadas sob a prescrição oficial (ex: exercícios, divisões, refeições)
-      match /{allSubPaths=**} {
+      // Subcoleções aninhadas (ex: splits/{id}, items/{id}) sem duplicar o match do documento pai
+      match /{subCol}/{subDoc=**} {
         allow get, list: if isSignedIn() && isValidId(athleteId) && canAccessPrescriptionModality(prescriptionType, athleteId, false);
-        allow create, update, delete: if isSignedIn() && isValidId(athleteId) && canAccessPrescriptionModality(prescriptionType, athleteId, true);
+        allow create, update: if isSignedIn() &&
+          isValidId(athleteId) &&
+          canAccessPrescriptionModality(prescriptionType, athleteId, true) &&
+          isValidPrescriptionPayload(incoming(), athleteId);
+        allow delete: if isSignedIn() && isValidId(athleteId) && canAccessPrescriptionModality(prescriptionType, athleteId, true);
       }
     }
 
-    // Bloqueio Total de Acesso Amplo em /prescriptions:
-    // Nenhum profissional não vinculado ou desautorizado consegue ler ou modificar por qualquer caminho coincidente
     match /prescriptions/{allPaths=**} {
       allow read, write: if false;
     }
@@ -373,31 +524,28 @@ service cloud.firestore {
     // 5. REGRAS PARA O CORPO TÉCNICO / PRESCRITORES: /prescribers/{prescriberId}
     // ==========================================================================
     match /prescribers/{prescriberId} {
-      // Leitura: Qualquer usuário autenticado pode ler informações básicas do corpo técnico
-      allow read: if isSignedIn();
-
-      // Criação de novos prescritores: Estritamente Administrador
-      allow create: if isAdmin() && isValidId(prescriberId);
-
-      // Atualização de dados do prescritor:
-      // - Administrador pode alterar tudo (funções, status, privilégios)
-      // - O próprio prescritor pode atualizar sua bio, telefone, avatar e senha
-      //   (NÃO pode se autopromover a isMaster ou isAdmin nem mudar roleType)
-      allow update: if isSignedIn() && (
-        isAdmin() ||
-        (
-          isPrescriberOwner(prescriberId) &&
-          incoming().roleType == existing().roleType &&
-          (!existing().keys().hasAny(['isMaster']) || incoming().isMaster == existing().isMaster) &&
-          (!existing().keys().hasAny(['isAdmin']) || incoming().isAdmin == existing().isAdmin) &&
-          incoming().diff(existing()).affectedKeys().hasOnly([
-            'name', 'phone', 'avatar', 'bio', 'crm_crn_cref',
-            'accessPassword', 'passwordChangedAt', 'requiresPasswordChange', 'updatedAt'
-          ])
-        )
+      // Protege PII (telefone, e-mail, data de nascimento) contra coleta por atletas não vinculados
+      allow get: if isSignedIn() && isValidId(prescriberId) && (
+        isPrescriberOwner(prescriberId) ||
+        isProfessional() ||
+        isAthleteLinkedToPrescriber(prescriberId)
       );
 
-      // Exclusão de prescritor: Estritamente Administrador
+      allow list: if isProfessional();
+
+      allow create: if isAdmin() && isValidId(prescriberId) && isValidPrescriberPayload(incoming(), prescriberId);
+
+      // Atualização: próprio prescritor edita apenas campos públicos/bio (sem senhas, requiresPasswordChange, roleType, status, isAdmin, isMaster)
+      allow update: if isSignedIn() && isValidId(prescriberId) && isValidPrescriberPayload(incoming(), prescriberId) && (
+        (
+          isPrescriberOwner(prescriberId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'phone', 'avatar', 'bio', 'crm_crn_cref', 'updatedAt'
+          ])
+        ) ||
+        isAdmin()
+      );
+
       allow delete: if isAdmin();
     }
 
@@ -405,13 +553,8 @@ service cloud.firestore {
     // 6. BANCO DE EXERCÍCIOS OFICIAL: /exercises/{exerciseId}
     // ==========================================================================
     match /exercises/{exerciseId} {
-      // Leitura: Todos os usuários autenticados da assessoria (atletas e treinadores)
       allow read: if isSignedIn();
-
-      // Criação e Edição: Apenas Profissionais (Coaches/Admins)
-      allow create, update: if isProfessional() && isValidId(exerciseId);
-
-      // Exclusão: Apenas Profissionais e Administradores
+      allow create, update: if isProfessional() && isValidId(exerciseId) && isValidExercisePayload(incoming(), exerciseId);
       allow delete: if isProfessional();
     }
 
@@ -420,43 +563,48 @@ service cloud.firestore {
     // ==========================================================================
     match /workout_templates/{templateId} {
       allow read: if isSignedIn();
-      allow write: if isProfessional() && isValidId(templateId);
+      allow create, update: if isProfessional() && isValidId(templateId) && isValidTemplatePayload(incoming(), templateId);
+      allow delete: if isProfessional();
     }
 
     match /formula_templates/{templateId} {
       allow read: if isSignedIn();
-      allow write: if isProfessional() && isValidId(templateId);
+      allow create, update: if isProfessional() && isValidId(templateId) && isValidTemplatePayload(incoming(), templateId);
+      allow delete: if isProfessional();
     }
 
     // ==========================================================================
     // 8. REGISTRO DE ADMINISTRADORES DO SISTEMA: /admins/{adminId}
     // ==========================================================================
     match /admins/{adminId} {
-      allow read, write: if isAdmin();
+      allow read, delete: if isAdmin();
+      allow create, update: if isAdmin() &&
+        isValidId(adminId) &&
+        hasNoSecretFields() &&
+        (!('id' in incoming()) || incoming().id == adminId);
     }
 
     // ==========================================================================
     // 9. LOGS DE AUDITORIA DE GOVERNANÇA E SEGURANÇA: /audit_logs/{logId}
     // ==========================================================================
     match /audit_logs/{logId} {
-      // Leitura de logs de auditoria: Estritamente Administradores Gerais
       allow read: if isAdmin();
-      // Criação de log: Administrador ou backend autenticado
-      allow create: if isSignedIn() && (
-        isAdmin() ||
-        (
-          incoming().actorUid == request.auth.uid &&
-          incoming().action is string &&
-          incoming().resource is string &&
-          incoming().resourceId is string
-        )
-      );
-      // Logs são imutáveis (sem update ou delete por nenhum cliente)
+      allow create: if isSignedIn() &&
+        isValidId(logId) &&
+        isValidAuditLogPayload(incoming()) &&
+        (incoming().actorUid == request.auth.uid || isAdmin());
       allow update, delete: if false;
     }
 
     // ==========================================================================
-    // 10. DEFAULT DENY GLOBAL CATCH-ALL (Zero-Trust)
+    // 10. TOKENS DE REDEFINIÇÃO DE SENHA: /password_reset_tokens/{tokenHash}
+    // ==========================================================================
+    match /password_reset_tokens/{tokenHash} {
+      allow read, write: if false;
+    }
+
+    // ==========================================================================
+    // 11. DEFAULT DENY GLOBAL CATCH-ALL (Zero-Trust)
     // ==========================================================================
     match /{document=**} {
       allow read, write: if false;
