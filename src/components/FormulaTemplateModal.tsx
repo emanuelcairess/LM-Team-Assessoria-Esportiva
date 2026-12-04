@@ -309,7 +309,7 @@ export const FormulaTemplateModal: React.FC<FormulaTemplateModalProps> = ({
                           <div className="space-y-1">
                             <div className="flex items-center gap-2">
                               <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md bg-purple-500/20 text-purple-300 border border-purple-500/30">
-                                {tmpl.category.replace('_', ' ')}
+                                {(tmpl.category || '').replace('_', ' ')}
                               </span>
                               {tmpl.isOfficial && (
                                 <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center gap-1">

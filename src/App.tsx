@@ -1166,7 +1166,7 @@ export default function App() {
   const handleApplyFormulaTemplate = (template: SupplementFormulaTemplate) => {
     const newSupplement: SupplementItem = {
       id: `sup-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-      name: template.name.replace(/^Modelo:\s*/i, ''),
+      name: (template.name || '').replace(/^Modelo:\s*/i, ''),
       dosage: template.dosage,
       schedule: template.schedule,
       category: template.category,

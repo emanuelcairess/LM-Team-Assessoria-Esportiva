@@ -176,8 +176,8 @@ export const CoachView: React.FC<CoachViewProps> = ({
     const query = searchQuery.toLowerCase().trim();
     const matchQuery =
       !query ||
-      ath.name.toLowerCase().includes(query) ||
-      ath.category.toLowerCase().includes(query) ||
+      (ath.name || '').toLowerCase().includes(query) ||
+      (ath.category || '').toLowerCase().includes(query) ||
       (ath.cpf && ath.cpf.includes(query)) ||
       (ath.phone && ath.phone.includes(query));
 
@@ -186,19 +186,20 @@ export const CoachView: React.FC<CoachViewProps> = ({
 
   // Filter prescribers
   const filteredPrescribers = prescribersList.filter((p) => {
+    const roleTypeLower = (p.roleType || '').toLowerCase();
     const matchRole =
       prescriberRoleFilter === 'todos' ||
       (prescriberRoleFilter === 'admin' && p.isAdmin) ||
       (prescriberRoleFilter === 'master' && p.isMaster && !p.isAdmin) ||
-      p.roleType.toLowerCase().includes(prescriberRoleFilter.toLowerCase());
+      roleTypeLower.includes(prescriberRoleFilter.toLowerCase());
 
     const query = prescriberSearchQuery.toLowerCase().trim();
     const matchQuery =
       !query ||
-      p.name.toLowerCase().includes(query) ||
-      p.roleType.toLowerCase().includes(query) ||
-      p.phone.includes(query) ||
-      p.email.toLowerCase().includes(query) ||
+      (p.name || '').toLowerCase().includes(query) ||
+      roleTypeLower.includes(query) ||
+      (p.phone || '').includes(query) ||
+      (p.email || '').toLowerCase().includes(query) ||
       (p.crm_crn_cref && p.crm_crn_cref.toLowerCase().includes(query));
 
     return matchRole && matchQuery;
@@ -575,8 +576,12 @@ export const CoachView: React.FC<CoachViewProps> = ({
                         : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10'
                     }`}
                   >
-                    <img src={p.avatar} alt={p.name} className="w-6 h-6 rounded-full object-cover" />
-                    <span>{p.name.split(' ')[0]} {p.name.split(' ')[1] || ''}</span>
+                    <img
+                      src={p.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400'}
+                      alt={p.name || 'Profissional'}
+                      className="w-6 h-6 rounded-full object-cover"
+                    />
+                    <span>{(p.name || 'Profissional').split(' ')[0]} {(p.name || '').split(' ')[1] || ''}</span>
                     {p.isAdmin && (
                       <span className="px-1.5 py-0.2 rounded text-[9px] font-black bg-violet-500/30 text-violet-300 border border-violet-500/40">
                         ADMIN
@@ -661,6 +666,7 @@ export const CoachView: React.FC<CoachViewProps> = ({
               const isMasterBlockedFromEditingAdmin = !isCurrentUserAdmin && isTargetAdmin;
               const isSelf = currentPrescriber.id === p.id;
               const age = calculateAge(p.birthDate);
+              const cleanPhone = (p.phone || '').replace(/\D/g, '');
 
               return (
                 <motion.div
@@ -707,12 +713,12 @@ export const CoachView: React.FC<CoachViewProps> = ({
                       {/* Status pill */}
                       <span
                         className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${
-                          p.status === 'Ativo'
+                          (p.status || 'Ativo') === 'Ativo'
                             ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
                             : 'bg-rose-500/10 text-rose-400 border-rose-500/20'
                         }`}
                       >
-                        {p.status}
+                        {p.status || 'Ativo'}
                       </span>
                     </div>
 
@@ -735,7 +741,7 @@ export const CoachView: React.FC<CoachViewProps> = ({
                       >
                         <img
                           src={p.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400'}
-                          alt={p.name}
+                          alt={p.name || 'Profissional'}
                           className="w-14 h-14 rounded-2xl object-cover ring-2 ring-white/15 group-hover:ring-cyan-400 shadow-md transition"
                         />
                         {!isMasterBlockedFromEditingAdmin && (
@@ -745,14 +751,18 @@ export const CoachView: React.FC<CoachViewProps> = ({
                         )}
                         <span
                           className={`absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full border-2 border-slate-950 ${
-                            p.status === 'Ativo' ? 'bg-emerald-400' : 'bg-rose-500'
+                            (p.status || 'Ativo') === 'Ativo' ? 'bg-emerald-400' : 'bg-rose-500'
                           }`}
                         />
                       </div>
 
                       <div className="min-w-0 flex-1">
-                        <h4 className="text-base font-black text-white truncate leading-tight">{p.name}</h4>
-                        <p className="text-xs font-semibold text-purple-300 truncate mt-0.5">{p.roleType}</p>
+                        <h4 className="text-base font-black text-white truncate leading-tight">
+                          {p.name || 'Profissional'}
+                        </h4>
+                        <p className="text-xs font-semibold text-purple-300 truncate mt-0.5">
+                          {p.roleType || 'Prescritor'}
+                        </p>
                         {p.crm_crn_cref && (
                           <p className="text-[10px] text-slate-400 font-mono mt-0.5">{p.crm_crn_cref}</p>
                         )}
@@ -767,15 +777,19 @@ export const CoachView: React.FC<CoachViewProps> = ({
                           <Phone className="w-3.5 h-3.5 text-emerald-400" />
                           <span>Telefone:</span>
                         </span>
-                        <a
-                          href={`https://wa.me/55${p.phone.replace(/\D/g, '')}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="font-mono font-bold text-emerald-300 hover:underline flex items-center gap-1"
-                        >
-                          <span>{p.phone}</span>
-                          <ExternalLink className="w-2.5 h-2.5 opacity-70" />
-                        </a>
+                        {cleanPhone ? (
+                          <a
+                            href={`https://wa.me/55${cleanPhone}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-mono font-bold text-emerald-300 hover:underline flex items-center gap-1"
+                          >
+                            <span>{p.phone}</span>
+                            <ExternalLink className="w-2.5 h-2.5 opacity-70" />
+                          </a>
+                        ) : (
+                          <span className="text-slate-500 italic">Não informado</span>
+                        )}
                       </div>
 
                       {/* Birthdate & Age */}
@@ -796,7 +810,7 @@ export const CoachView: React.FC<CoachViewProps> = ({
                           <span>E-mail:</span>
                         </span>
                         <span className="text-slate-200 truncate max-w-[150px] font-mono text-[11px]">
-                          {p.email}
+                          {p.email || 'Não informado'}
                         </span>
                       </div>
 
@@ -1385,7 +1399,7 @@ export const CoachView: React.FC<CoachViewProps> = ({
                 {supplements.map((s) => (
                   <div key={s.id} className="p-2 rounded-xl bg-white/5 flex justify-between truncate">
                     <span className="font-bold truncate max-w-[200px]">{s.name}</span>
-                    <span className="text-purple-300 text-[11px] shrink-0">{s.schedule.split('(')[0]}</span>
+                    <span className="text-purple-300 text-[11px] shrink-0">{(s.schedule || '').split('(')[0]}</span>
                   </div>
                 ))}
               </div>

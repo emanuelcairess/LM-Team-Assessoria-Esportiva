@@ -564,7 +564,7 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({
                 ) : isSplitCardioOnly ? (
                   <HeartPulse className="w-3.5 h-3.5" />
                 ) : (
-                  split.code.replace('Treino ', '')
+                  (split.code || '').replace('Treino ', '')
                 )}
               </div>
 

@@ -448,7 +448,7 @@ export const SupplementView: React.FC<SupplementViewProps> = ({
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="p-1 rounded-lg bg-white/5 border border-white/10 flex items-center gap-1 text-[11px] font-bold text-slate-300">
                           {getCategoryIcon(sup.category)}
-                          <span className="capitalize">{sup.category.replace('_', ' ')}</span>
+                          <span className="capitalize">{(sup.category || '').replace('_', ' ')}</span>
                         </span>
                         <span className="flex items-center gap-1 text-xs text-purple-300 font-semibold">
                           <Clock className="w-3.5 h-3.5" /> {sup.schedule}
