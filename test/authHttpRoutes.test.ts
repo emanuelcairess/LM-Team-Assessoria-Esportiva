@@ -231,6 +231,29 @@ describe('Rotas HTTP de Autenticação e Segurança Zero-Trust - LM Team API', (
       expect(res.body.prescribers[0].birthDate).toBeUndefined();
     });
 
+    it('GET /api/athletes sem autenticação deve retornar 401 UNAUTHENTICATED', async () => {
+      const res = await request(app).get('/api/athletes');
+      expect(res.status).toBe(401);
+      expect(res.body.error).toBe('UNAUTHENTICATED');
+    });
+
+    it('GET /api/athletes autenticado como admin retorna todos os atletas sanitizados e atleta comum recebe apenas o próprio', async () => {
+      const adminRes = await request(app)
+        .get('/api/athletes')
+        .set('Authorization', 'Bearer valid_admin_token');
+      expect(adminRes.status).toBe(200);
+      expect(adminRes.body.success).toBe(true);
+      expect(Array.isArray(adminRes.body.athletes)).toBe(true);
+      expect(adminRes.body.athletes.length).toBeGreaterThanOrEqual(1);
+      expect(adminRes.body.athletes[0].accessPassword).toBeUndefined();
+
+      const athRes = await request(app)
+        .get('/api/athletes')
+        .set('Authorization', 'Bearer valid_athlete_token');
+      expect(athRes.status).toBe(200);
+      expect(athRes.body.athletes.every((a: any) => a.id === 'ath-01')).toBe(true);
+    });
+
     it('Atleta autenticado NÃO PODE alterar senha de outro atleta via /api/admin/set-athlete-password (403)', async () => {
       const res = await request(app)
         .post('/api/admin/set-athlete-password')

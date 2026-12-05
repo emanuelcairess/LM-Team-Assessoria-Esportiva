@@ -58,6 +58,69 @@ export function createUserRoutes({ db, authenticateUser, helpers }: UserRoutesDe
     }
   });
 
+  router.get('/api/athletes', authenticateUser, async (req: AuthenticatedRequest, res: Response) => {
+    const actor = req.user!;
+    const normalizeAthlete = (docId: string, raw: Record<string, any>) => {
+      const sanitized: Record<string, any> = sanitizeUserEntity({ ...raw, id: raw.id || docId });
+      if (sanitized.status === 'SYNCED') {
+        sanitized.status = 'Ativo';
+      }
+      return sanitized;
+    };
+
+    try {
+      const snap = await db.collection('athletes').get();
+      const athletes: any[] = [];
+      const actorIds = new Set<string>(
+        [actor.uid, actor.prescriberId].filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+      );
+      const assignedIds = new Set<string>(Array.isArray(actor.assignedAthleteIds) ? actor.assignedAthleteIds : []);
+
+      snap.forEach((docSnap: any) => {
+        const raw = docSnap.data() || {};
+        const docId = raw.id || docSnap.id;
+
+        if (actor.isAdmin) {
+          athletes.push(normalizeAthlete(docSnap.id, raw));
+          return;
+        }
+
+        if (['coach', 'nutritionist', 'doctor'].includes(actor.role)) {
+          const isLinked =
+            assignedIds.has(docId) ||
+            assignedIds.has(docSnap.id) ||
+            (typeof raw.coachId === 'string' && actorIds.has(raw.coachId)) ||
+            (typeof raw.nutritionistId === 'string' && actorIds.has(raw.nutritionistId)) ||
+            (typeof raw.doctorId === 'string' && actorIds.has(raw.doctorId)) ||
+            (Array.isArray(raw.assignedPrescriberIds) &&
+              raw.assignedPrescriberIds.some((pid: unknown) => typeof pid === 'string' && actorIds.has(pid)));
+          if (isLinked) {
+            athletes.push(normalizeAthlete(docSnap.id, raw));
+          }
+          return;
+        }
+
+        const isSelf =
+          docSnap.id === actor.uid ||
+          docId === actor.uid ||
+          (actor.athleteId && (docSnap.id === actor.athleteId || docId === actor.athleteId)) ||
+          (typeof raw.firebaseUid === 'string' && raw.firebaseUid === actor.uid);
+        if (isSelf) {
+          athletes.push(normalizeAthlete(docSnap.id, raw));
+        }
+      });
+
+      res.json({ success: true, athletes });
+    } catch (err: any) {
+      console.error('Error reading /api/athletes:', err?.message || err);
+      res.status(503).json({
+        success: false,
+        error: 'FIRESTORE_UNAVAILABLE',
+        message: 'Falha ao consultar atletas no Firestore.'
+      });
+    }
+  });
+
   router.post('/api/users/self-register', authenticateUser, async (req: AuthenticatedRequest, res: Response) => {
     const caller = req.user!;
     const payload = req.body || {};

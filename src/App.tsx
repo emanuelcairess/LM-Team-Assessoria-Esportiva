@@ -543,7 +543,15 @@ export default function App() {
         try {
           const freshCredentials = await syncService.initializeAndSyncCredentials(
             prescribersListRef.current,
-            athletesListRef.current
+            athletesListRef.current,
+            authProfile
+              ? {
+                  uid: authProfile.uid,
+                  role: authProfile.role,
+                  isAdmin: authProfile.isAdmin,
+                  athleteId: authProfile.athleteId
+                }
+              : undefined
           );
           if (freshCredentials.prescribers && freshCredentials.prescribers.length > 0) {
             setPrescribersList(freshCredentials.prescribers);
@@ -553,6 +561,11 @@ export default function App() {
             if (authProfile?.athleteId) {
               const matchedFresh = freshCredentials.athletes.find((a) => a.id === authProfile!.athleteId);
               if (matchedFresh) setCurrentAthlete(matchedFresh);
+            } else {
+              setCurrentAthlete((prev) => {
+                const matchedCurrent = freshCredentials.athletes.find((a) => a.id === prev?.id);
+                return matchedCurrent || freshCredentials.athletes[0];
+              });
             }
           }
           const freshExercises = await syncService.initializeAndSyncExercises(INITIAL_EXERCISE_LIBRARY);

@@ -1570,12 +1570,50 @@ export class SyncService {
     athleteId?: string;
   }): Promise<AthleteProfile[]> {
     const currentDb = this.getEffectiveDb();
-    if (!currentDb) return [];
-
     const currentUser = auth?.currentUser;
     const callerUid = options?.uid || currentUser?.uid;
     const isAdmin = Boolean(options?.isAdmin);
     const callerRole = options?.role || 'athlete';
+
+    const normalizeAthleteRecord = (raw: Record<string, any>, fallbackId?: string): AthleteProfile | null => {
+      if (!raw) return null;
+      const id = raw.id || fallbackId;
+      if (!id) return null;
+      const clean = { ...raw, id } as Record<string, any>;
+      delete clean.password;
+      delete clean.accessPassword;
+      delete clean.tempPassword;
+      if (clean.status === 'SYNCED') {
+        clean.status = 'Ativo';
+      }
+      return clean as AthleteProfile;
+    };
+
+    const fetchFromBackendFallback = async (): Promise<AthleteProfile[]> => {
+      try {
+        if (currentUser && typeof window !== 'undefined' && typeof window.fetch === 'function') {
+          const token = await currentUser.getIdToken();
+          const response = await fetch('/api/athletes', {
+            headers: { Authorization: `Bearer ${token}` }
+          });
+          if (response.ok) {
+            const data = await response.json();
+            if (data.success && Array.isArray(data.athletes)) {
+              return data.athletes
+                .map((a: Record<string, any>) => normalizeAthleteRecord(a))
+                .filter((a: AthleteProfile | null): a is AthleteProfile => Boolean(a));
+            }
+          }
+        }
+      } catch {
+        // Silently ignore backend fallback failure
+      }
+      return [];
+    };
+
+    if (!currentDb) {
+      return fetchFromBackendFallback();
+    }
 
     try {
       // 1. Administrador pode consultar a coleção global completa
@@ -1583,12 +1621,11 @@ export class SyncService {
         const snap = await getDocs(collection(currentDb, 'athletes'));
         const list: AthleteProfile[] = [];
         snap.forEach((docSnap) => {
-          const data = docSnap.data();
-          if (data && data.id) {
-            list.push(data as AthleteProfile);
-          }
+          const normalized = normalizeAthleteRecord(docSnap.data() as Record<string, any>, docSnap.id);
+          if (normalized) list.push(normalized);
         });
-        return list;
+        if (list.length > 0) return list;
+        return fetchFromBackendFallback();
       }
 
       // 2. Se não houver UID de chamador autenticado, retorna vazio
@@ -1600,13 +1637,23 @@ export class SyncService {
 
       // 3. Atleta comum: consulta apenas seu próprio perfil
       if (callerRole === 'athlete') {
-        const q = query(collection(currentDb, 'athletes'), where('id', '==', callerUid));
-        const snap = await getDocs(q);
-        snap.forEach((docSnap) => {
-          const data = docSnap.data() as Record<string, any>;
-          if (data && data.id) athletesMap.set(data.id, data as AthleteProfile);
-        });
-        return Array.from(athletesMap.values());
+        const targetIds = Array.from(
+          new Set([options?.athleteId, callerUid].filter((v): v is string => Boolean(v && v.trim())))
+        );
+        for (const targetId of targetIds) {
+          try {
+            const q = query(collection(currentDb, 'athletes'), where('id', '==', targetId));
+            const snap = await getDocs(q);
+            snap.forEach((docSnap) => {
+              const normalized = normalizeAthleteRecord(docSnap.data() as Record<string, any>, docSnap.id);
+              if (normalized) athletesMap.set(normalized.id, normalized);
+            });
+          } catch {
+            // Fall through to backend fallback if Firestore rules/query rejects
+          }
+        }
+        if (athletesMap.size > 0) return Array.from(athletesMap.values());
+        return fetchFromBackendFallback();
       }
 
       // 4. Profissionais (Coach, Nutricionista, Médico): Consultas direcionadas por campos relacionais
@@ -1629,20 +1676,21 @@ export class SyncService {
         try {
           const snap = await getDocs(q);
           snap.forEach((docSnap) => {
-            const data = docSnap.data() as Record<string, any>;
-            if (data && data.id) {
-              athletesMap.set(data.id, data as AthleteProfile);
+            const normalized = normalizeAthleteRecord(docSnap.data() as Record<string, any>, docSnap.id);
+            if (normalized) {
+              athletesMap.set(normalized.id, normalized);
             }
           });
-        } catch (e) {
+        } catch {
           // Ignora erros de consultas individuais que possam não ter índice ou retornar vazio
         }
       }
 
-      return Array.from(athletesMap.values());
+      if (athletesMap.size > 0) return Array.from(athletesMap.values());
+      return fetchFromBackendFallback();
     } catch (err) {
       console.warn('Could not load athletes from Firestore with authorized link queries:', err);
-      return [];
+      return fetchFromBackendFallback();
     }
   }
 
@@ -1651,7 +1699,13 @@ export class SyncService {
    */
   public async initializeAndSyncCredentials(
     defaultPrescribers: PrescriberProfile[],
-    defaultAthletes: AthleteProfile[]
+    defaultAthletes: AthleteProfile[],
+    authContext?: {
+      uid?: string;
+      role?: string;
+      isAdmin?: boolean;
+      athleteId?: string;
+    }
   ): Promise<{ prescribers: PrescriberProfile[]; athletes: AthleteProfile[] }> {
     const currentDb = this.getEffectiveDb();
     if (!currentDb) {
@@ -1661,7 +1715,7 @@ export class SyncService {
     try {
       const currentUser = auth?.currentUser;
       const firestorePrescribers = await this.loadPrescribersFromFirestore();
-      const firestoreAthletes = currentUser ? await this.loadAthletesFromFirestore() : [];
+      const firestoreAthletes = currentUser ? await this.loadAthletesFromFirestore(authContext) : [];
 
       // Read locally stored profiles to avoid overwriting newly created profiles
       let localPrescribers: PrescriberProfile[] = [];
