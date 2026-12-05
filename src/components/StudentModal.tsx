@@ -20,12 +20,20 @@ import {
   Dice5,
   Eye,
   EyeOff,
-  Copy
+  Copy,
+  Mail,
+  MessageSquare,
+  ExternalLink
 } from 'lucide-react';
 import { AthleteProfile } from '../types';
 import { soundFx } from '../utils/audio';
 import { ImageUploader } from './ImageUploader';
 import { adminService } from '../services/adminService';
+import {
+  extractLocalBrazilianDigits,
+  buildInviteWhatsAppMessage,
+  buildWhatsAppShareUrl
+} from '../utils/whatsappInvite';
 
 interface StudentModalProps {
   isOpen: boolean;
@@ -52,9 +60,18 @@ export const StudentModal: React.FC<StudentModalProps> = ({
   const isEditing = Boolean(athleteToEdit);
 
   // Form Fields
+  const [draftAthleteId, setDraftAthleteId] = useState<string>(() => athleteToEdit?.id || `ath-${Date.now()}`);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [inviteSent, setInviteSent] = useState(false);
+  const [isGeneratingInvite, setIsGeneratingInvite] = useState(false);
+  const [inviteError, setInviteError] = useState<string | null>(null);
+  const [inviteLink, setInviteLink] = useState<string | null>(null);
+  const [inviteWhatsAppUrl, setInviteWhatsAppUrl] = useState<string | null>(null);
+  const [inviteMessage, setInviteMessage] = useState<string | null>(null);
+  const [popupBlocked, setPopupBlocked] = useState(false);
+  const [hasCopiedLink, setHasCopiedLink] = useState(false);
+  const [hasCopiedMsg, setHasCopiedMsg] = useState(false);
   const [cpf, setCpf] = useState('');
   const [birthDate, setBirthDate] = useState('');
   const [email, setEmail] = useState('');
@@ -71,23 +88,109 @@ export const StudentModal: React.FC<StudentModalProps> = ({
   // Validation & Feedback
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  const resetInviteState = () => {
+    setInviteSent(false);
+    setIsGeneratingInvite(false);
+    setInviteError(null);
+    setInviteLink(null);
+    setInviteWhatsAppUrl(null);
+    setInviteMessage(null);
+    setPopupBlocked(false);
+    setHasCopiedLink(false);
+    setHasCopiedMsg(false);
+  };
+
   const handleSendInvite = async () => {
     soundFx.playClick();
-    const targetEmail = email.trim() || `${name.toLowerCase().replace(/\s+/g, '.')}@lmteam.com`;
+    setInviteError(null);
+    setPopupBlocked(false);
+
+    if (!name.trim()) {
+      soundFx.playRestAlert();
+      setInviteError('Informe o nome completo do aluno antes de gerar o convite.');
+      return;
+    }
+
+    const localDigits = extractLocalBrazilianDigits(phone);
+    if (localDigits.length < 10) {
+      soundFx.playRestAlert();
+      setInviteError('Informe um Telefone / WhatsApp válido com DDD para enviar o convite.');
+      return;
+    }
+
+    setIsGeneratingInvite(true);
     try {
-      await adminService.requestPasswordReset(targetEmail);
+      const res = await adminService.generateUserResetLink({
+        userType: 'athlete',
+        targetId: draftAthleteId,
+        targetName: name.trim(),
+        phone: phone.trim(),
+        email: email.trim() || undefined
+      });
+
+      if (!res.success || !res.resetLink) {
+        soundFx.playRestAlert();
+        setInviteSent(false);
+        setInviteError(res.error || 'Não foi possível gerar o link oficial de primeiro acesso.');
+        return;
+      }
+
+      const msg = buildInviteWhatsAppMessage({
+        name: name.trim(),
+        resetLink: res.resetLink,
+        userType: 'athlete',
+        phone: phone.trim(),
+        isFirstAccess: !isEditing
+      });
+      const waUrl = buildWhatsAppShareUrl(phone.trim(), msg);
+
+      setInviteLink(res.resetLink);
+      setInviteMessage(msg);
+      setInviteWhatsAppUrl(waUrl);
       setInviteSent(true);
       soundFx.playSuccess();
-      setTimeout(() => setInviteSent(false), 3000);
-    } catch {
-      setInviteSent(true);
-      setTimeout(() => setInviteSent(false), 3000);
+
+      try {
+        const opened = window.open(waUrl, '_blank', 'noopener,noreferrer');
+        if (!opened) {
+          setPopupBlocked(true);
+        }
+      } catch {
+        setPopupBlocked(true);
+      }
+    } catch (err: any) {
+      soundFx.playRestAlert();
+      setInviteSent(false);
+      setInviteError(err?.message || 'Erro de comunicação ao gerar convite de primeiro acesso.');
+    } finally {
+      setIsGeneratingInvite(false);
     }
+  };
+
+  const handleCopyInviteLink = async () => {
+    if (!inviteLink) return;
+    try {
+      await navigator.clipboard.writeText(inviteLink);
+      setHasCopiedLink(true);
+      soundFx.playSuccess();
+      setTimeout(() => setHasCopiedLink(false), 3000);
+    } catch {}
+  };
+
+  const handleCopyInviteMessage = async () => {
+    if (!inviteMessage) return;
+    try {
+      await navigator.clipboard.writeText(inviteMessage);
+      setHasCopiedMsg(true);
+      soundFx.playSuccess();
+      setTimeout(() => setHasCopiedMsg(false), 3000);
+    } catch {}
   };
 
   // Initialize or reset form
   useEffect(() => {
     if (athleteToEdit) {
+      setDraftAthleteId(athleteToEdit.id);
       setName(athleteToEdit.name || '');
       setPhone(athleteToEdit.phone || '');
       setCpf(athleteToEdit.cpf || '');
@@ -103,6 +206,7 @@ export const StudentModal: React.FC<StudentModalProps> = ({
       setTrainingDays(athleteToEdit.trainingDaysPerWeek || 5);
       setCardioDays(athleteToEdit.cardioDaysPerWeek || 6);
     } else {
+      setDraftAthleteId(`ath-${Date.now()}`);
       setName('');
       setPhone('(11) 9');
       setCpf('');
@@ -119,6 +223,7 @@ export const StudentModal: React.FC<StudentModalProps> = ({
       setCardioDays(6);
     }
     setErrorMessage(null);
+    resetInviteState();
   }, [athleteToEdit, isOpen]);
 
   // Mask Helpers
@@ -134,6 +239,9 @@ export const StudentModal: React.FC<StudentModalProps> = ({
       setPhone(`(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7, 11)}`);
     }
     if (errorMessage) setErrorMessage(null);
+    if (inviteLink || inviteError || inviteSent) {
+      resetInviteState();
+    }
   };
 
   const handleCpfChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -200,10 +308,10 @@ export const StudentModal: React.FC<StudentModalProps> = ({
     const calculatedAge = calculateAge(birthDate);
 
     const athletePayload: AthleteProfile = {
-      id: athleteToEdit?.id || `ath-${Date.now()}`,
+      id: athleteToEdit?.id || draftAthleteId,
       name: name.trim(),
       avatar: avatar || DEFAULT_AVATARS[0],
-      email: email.trim() || `${name.toLowerCase().replace(/\s+/g, '.')}@lmteam.com`,
+      email: email.trim() || `${cleanPhone}@athlete.lmteam.com`,
       phone: phone.trim(),
       cpf: cpf.trim(),
       birthDate: birthDate,
@@ -363,30 +471,25 @@ export const StudentModal: React.FC<StudentModalProps> = ({
                 />
               </div>
 
-              {/* Autenticação Unificada Firebase Auth */}
-              <div className="space-y-1.5 p-3 rounded-xl bg-slate-900/90 border border-emerald-500/30">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
-                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Autenticação Firebase Auth</span>
-                  </label>
-                  <span className="text-[10px] text-emerald-400 font-mono bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
-                    Seguro / Sem Senha no BD
+              {/* E-mail de Contato (Opcional) */}
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-200 flex items-center justify-between">
+                  <span className="flex items-center gap-1">
+                    <Mail className="w-3 h-3 text-cyan-400" />
+                    <span>E-mail de Contato</span>
                   </span>
-                </div>
-                <p className="text-[11px] text-slate-400 leading-relaxed">
-                  O aluno realiza login unificado via Firebase Authentication. A senha é definida privadamente pelo atleta via convite oficial ou reset.
-                </p>
-                <div className="pt-1 flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleSendInvite}
-                    className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 font-semibold text-xs border border-emerald-500/40 transition"
-                  >
-                    {inviteSent ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Send className="w-3.5 h-3.5" />}
-                    <span>{inviteSent ? 'Link de Acesso Enviado!' : 'Enviar Convite de Primeiro Acesso'}</span>
-                  </button>
-                </div>
+                  <span className="text-[10px] text-slate-400 font-mono">Opcional</span>
+                </label>
+                <input
+                  type="email"
+                  placeholder="atleta@email.com (opcional)"
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (errorMessage) setErrorMessage(null);
+                  }}
+                  className="w-full px-4 py-2.5 rounded-xl bg-slate-900/90 border border-white/15 focus:border-cyan-400 text-white text-xs placeholder:text-slate-500 outline-none transition"
+                />
               </div>
 
               {/* CPF */}
@@ -431,21 +534,128 @@ export const StudentModal: React.FC<StudentModalProps> = ({
                   className="w-full px-4 py-2.5 rounded-xl bg-slate-900/90 border border-white/15 focus:border-cyan-400 text-white text-xs outline-none transition"
                 />
               </div>
-            </div>
 
-            {/* Quick Invite Banner */}
-            <div className="flex items-center justify-between p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-xs">
-              <span className="text-[11px] text-emerald-300">
-                Acesso via Firebase Authentication por convite oficial.
-              </span>
-              <button
-                type="button"
-                onClick={handleSendInvite}
-                className="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-[11px] font-bold flex items-center gap-1.5 transition"
-              >
-                {inviteSent ? <Check className="w-3 h-3 text-emerald-400" /> : <Send className="w-3 h-3" />}
-                <span>{inviteSent ? 'Enviado!' : 'Enviar Convite'}</span>
-              </button>
+              {/* Autenticação Unificada Firebase Auth */}
+              <div className="sm:col-span-2 space-y-2.5 p-3.5 rounded-xl bg-slate-900/90 border border-emerald-500/30">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <label className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Autenticação Firebase Auth</span>
+                  </label>
+                  <span className="text-[10px] text-emerald-400 font-mono bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
+                    Seguro / Sem Senha no BD
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-400 leading-relaxed">
+                  O aluno realiza login unificado via Firebase Authentication usando o Telefone / WhatsApp. A senha é definida privadamente pelo atleta via link de convite oficial (24h).
+                </p>
+
+                {inviteError && (
+                  <div className="p-2.5 rounded-lg bg-rose-500/15 border border-rose-500/30 text-rose-300 text-[11px] flex items-start gap-2">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-rose-400" />
+                    <span>{inviteError}</span>
+                  </div>
+                )}
+
+                <div className="pt-0.5">
+                  <button
+                    type="button"
+                    disabled={isGeneratingInvite}
+                    onClick={handleSendInvite}
+                    className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 font-semibold text-xs border border-emerald-500/40 transition disabled:opacity-50"
+                  >
+                    {isGeneratingInvite ? (
+                      <>
+                        <div className="w-3.5 h-3.5 border-2 border-emerald-300/30 border-t-emerald-300 rounded-full animate-spin" />
+                        <span>Gerando Link de Primeiro Acesso...</span>
+                      </>
+                    ) : inviteSent ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-400" />
+                        <span>Convite Gerado! Gerar Novo Link</span>
+                      </>
+                    ) : (
+                      <>
+                        <Send className="w-3.5 h-3.5" />
+                        <span>Enviar Convite de Primeiro Acesso</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {inviteLink && inviteWhatsAppUrl && (
+                  <div className="p-3 rounded-xl bg-black/50 border border-emerald-500/35 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-emerald-300 flex items-center gap-1.5">
+                        <KeyRound className="w-3.5 h-3.5" />
+                        <span>Link Oficial de Primeiro Acesso</span>
+                      </span>
+                      <span className="px-2 py-0.5 rounded text-[9px] font-mono font-bold uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                        Ativo • 24h
+                      </span>
+                    </div>
+
+                    <input
+                      type="text"
+                      readOnly
+                      value={inviteLink}
+                      className="w-full px-3 py-1.5 text-[11px] font-mono bg-slate-950/90 border border-white/10 rounded-lg text-slate-200 select-all"
+                    />
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <a
+                        href={inviteWhatsAppUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex-1 min-w-[150px] py-2 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-md shadow-emerald-950/50"
+                      >
+                        <MessageSquare className="w-3.5 h-3.5" />
+                        <span>Abrir no WhatsApp</span>
+                      </a>
+
+                      <button
+                        type="button"
+                        onClick={handleCopyInviteLink}
+                        className="py-2 px-3 rounded-lg bg-violet-600/80 hover:bg-violet-600 text-white text-xs font-bold transition flex items-center justify-center gap-1.5"
+                      >
+                        {hasCopiedLink ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Copy className="w-3.5 h-3.5" />}
+                        <span>{hasCopiedLink ? 'Link Copiado!' : 'Copiar Link'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleCopyInviteMessage}
+                        className="py-2 px-3 rounded-lg bg-white/10 hover:bg-white/15 text-slate-200 text-xs font-semibold transition flex items-center justify-center gap-1.5"
+                      >
+                        {hasCopiedMsg ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Copy className="w-3.5 h-3.5" />}
+                        <span>{hasCopiedMsg ? 'Mensagem Copiada!' : 'Copiar Mensagem'}</span>
+                      </button>
+
+                      <a
+                        href={inviteLink}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="p-2 rounded-lg bg-white/10 hover:bg-white/15 text-slate-300 hover:text-white transition flex items-center justify-center"
+                        title="Testar link de primeiro acesso em nova aba"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    </div>
+
+                    {popupBlocked && (
+                      <p className="text-[11px] text-amber-300/90">
+                        Seu navegador bloqueou a abertura automática do WhatsApp. Clique no botão <strong>Abrir no WhatsApp</strong> acima.
+                      </p>
+                    )}
+
+                    {!isEditing && (
+                      <p className="text-[11px] text-cyan-300/90">
+                        Lembrete: clique em <strong>Cadastrar Aluno no Time</strong> abaixo para salvar este cadastro no sistema.
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 

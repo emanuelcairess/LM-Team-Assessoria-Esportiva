@@ -218,6 +218,31 @@ export default function App() {
     } catch {}
   }, []);
 
+  const clearResetQueryParams = () => {
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('action');
+      url.searchParams.delete('mode');
+      url.searchParams.delete('token');
+      url.searchParams.delete('email');
+      window.history.replaceState({}, document.title, `${url.pathname}${url.search}`);
+    } catch {}
+  };
+
+  const handleDirectResetSuccess = () => {
+    setDirectResetParams(null);
+    clearResetQueryParams();
+    showToast(
+      'Senha Definida com Sucesso!',
+      'Sua nova senha de acesso foi salva. Faça login para acessar seu perfil.'
+    );
+  };
+
+  const handleDirectResetClose = () => {
+    setDirectResetParams(null);
+    clearResetQueryParams();
+  };
+
   // Pre-defined Formula Templates Library
   const [formulaTemplates, setFormulaTemplates] = useState<SupplementFormulaTemplate[]>(() => {
     try {
@@ -1336,6 +1361,16 @@ export default function App() {
             deferredPrompt={deferredPrompt}
             onInstallClick={handleInstallAppClick}
           />
+
+          {/* Direct Password Reset / First-Access Modal (Unauthenticated) */}
+          {directResetParams && (
+            <DirectPasswordResetModal
+              token={directResetParams.token}
+              email={directResetParams.email}
+              onSuccess={handleDirectResetSuccess}
+              onClose={handleDirectResetClose}
+            />
+          )}
         </React.Suspense>
 
         {/* Global Toast Notification */}
@@ -1802,28 +1837,8 @@ export default function App() {
           <DirectPasswordResetModal
             token={directResetParams.token}
             email={directResetParams.email}
-            onSuccess={() => {
-              setDirectResetParams(null);
-              const url = new URL(window.location.href);
-              url.searchParams.delete('action');
-              url.searchParams.delete('mode');
-              url.searchParams.delete('token');
-              url.searchParams.delete('email');
-              window.history.replaceState({}, document.title, url.pathname);
-              showToast(
-                'Senha Alterada com Sucesso!',
-                'Sua nova senha de acesso foi salva. Faça login para acessar seu perfil.'
-              );
-            }}
-            onClose={() => {
-              setDirectResetParams(null);
-              const url = new URL(window.location.href);
-              url.searchParams.delete('action');
-              url.searchParams.delete('mode');
-              url.searchParams.delete('token');
-              url.searchParams.delete('email');
-              window.history.replaceState({}, document.title, url.pathname);
-            }}
+            onSuccess={handleDirectResetSuccess}
+            onClose={handleDirectResetClose}
           />
         )}
 

@@ -627,6 +627,31 @@ export class SyncService {
     }
   }
 
+  private async persistAthleteViaBackend(
+    athleteId: string,
+    data: Record<string, any>
+  ): Promise<boolean> {
+    const currentUser = auth?.currentUser;
+    if (!currentUser || !athleteId || typeof window === 'undefined' || typeof window.fetch !== 'function') {
+      return false;
+    }
+
+    try {
+      const token = await currentUser.getIdToken();
+      const res = await fetch(`/api/athletes/${encodeURIComponent(athleteId)}`, {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(data)
+      });
+      return res.ok;
+    } catch {
+      return false;
+    }
+  }
+
   private getStorage(): Storage | null {
     if (this.customStorage) return this.customStorage;
     try {
@@ -1258,6 +1283,29 @@ export class SyncService {
             payload.athleteId,
             validation.documentId,
             item.operation,
+            payload.data
+          );
+          if (backendOk) {
+            confirmedItemIds.add(item.id);
+            confirmedDomains.add(item.domain);
+            syncedCount++;
+            item.syncedAt = Date.now();
+            results.push({
+              itemId: item.id,
+              domain: item.domain,
+              entityId: item.entityId,
+              operation: item.operation,
+              fullPath: validation.fullPath,
+              status: 'CONFIRMED',
+              syncedAt: item.syncedAt
+            });
+            continue;
+          }
+        }
+
+        if (category === 'PERMISSION' && item.domain === 'athlete' && item.operation !== 'DELETE') {
+          const backendOk = await this.persistAthleteViaBackend(
+            validation.documentId,
             payload.data
           );
           if (backendOk) {

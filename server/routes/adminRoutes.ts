@@ -3,6 +3,7 @@ import { Router, type Response, type RequestHandler } from 'express';
 import { provisionTeam } from '../../scripts/provision-team';
 import { sanitizeUserEntity } from '../../src/services/userSecurity';
 import { MASTER_ADMIN_EMAIL } from '../lib/firebaseAdmin';
+import { extractLocalBrazilianDigits } from '../../src/utils/whatsappInvite';
 import {
   getCanonicalAppUrl,
   isLinkedProfessionalForAthlete,
@@ -1021,19 +1022,180 @@ export function createAdminRoutes({ db, authService, authenticateUser, helpers }
 
       const parsed = generateUserResetLinkSchema.safeParse(req.body || {});
       if (!parsed.success) {
-        return res.status(400).json({ error: 'INVALID_EMAIL', message: 'E-mail do usuário é obrigatório.' });
+        return res.status(400).json({
+          error: 'INVALID_EMAIL',
+          message: formatZodError(parsed.error) || 'E-mail ou telefone com DDD do usuário é obrigatório.'
+        });
       }
-      const targetEmail = parsed.data.email;
+
+      const { email, phone, userType, targetId, targetName } = parsed.data;
+      const cleanInputEmail = (email || '').trim().toLowerCase();
+      const isValidEmail = (val: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val);
 
       try {
-        if (!actor.isAdmin) {
-          const matchedAth = await findDocByUidOrEmail('athletes', '', targetEmail);
-          if (!matchedAth || !isLinkedProfessionalForAthlete(actor, matchedAth, matchedAth.id)) {
-            return res.status(403).json({
-              error: 'FORBIDDEN',
-              message: 'Você só pode gerar links de redefinição para alunos vinculados a você.'
+        let resolvedUserType: 'athlete' | 'prescriber' | undefined = userType;
+        let resolvedTargetId: string | null = targetId || null;
+        let resolvedTargetName: string | null = targetName || null;
+        let localDigits = extractLocalBrazilianDigits(phone);
+        let targetEmail = '';
+
+        const isAthleteIntent = userType === 'athlete' || (!userType && Boolean(phone) && !cleanInputEmail);
+
+        if (isAthleteIntent) {
+          resolvedUserType = 'athlete';
+          let matchedAth: Record<string, any> | null = null;
+
+          if (targetId) {
+            const athSnap = await db.collection('athletes').doc(targetId).get();
+            if (athSnap.exists) {
+              matchedAth = { ...athSnap.data(), id: athSnap.id };
+            }
+          }
+
+          if (!targetId && !matchedAth && cleanInputEmail) {
+            matchedAth = await findDocByUidOrEmail('athletes', '', cleanInputEmail);
+          }
+
+          if (!targetId && !matchedAth && localDigits.length >= 10) {
+            const allAthSnap = await db.collection('athletes').get();
+            allAthSnap?.forEach((docSnap: any) => {
+              if (matchedAth) return;
+              const d = docSnap.data() || {};
+              if (extractLocalBrazilianDigits(d.phone) === localDigits) {
+                matchedAth = { ...d, id: docSnap.id };
+              }
             });
           }
+
+          if (matchedAth) {
+            resolvedTargetId = matchedAth.id || resolvedTargetId;
+            resolvedTargetName = matchedAth.name || resolvedTargetName;
+          }
+
+          if (!actor.isAdmin) {
+            if (matchedAth) {
+              if (!isLinkedProfessionalForAthlete(actor, matchedAth, matchedAth.id)) {
+                return res.status(403).json({
+                  error: 'FORBIDDEN',
+                  message: 'Você só pode gerar links de redefinição para alunos vinculados a você.'
+                });
+              }
+            } else if (!actor.isMaster && actor.role !== 'coach') {
+              return res.status(403).json({
+                error: 'FORBIDDEN',
+                message: 'Apenas Administradores, Masters ou Treinadores podem gerar convite de primeiro acesso.'
+              });
+            }
+          }
+
+          if (localDigits.length < 10 && matchedAth?.phone) {
+            localDigits = extractLocalBrazilianDigits(matchedAth.phone);
+          }
+
+          if (localDigits.length >= 10) {
+            targetEmail = `${localDigits}@athlete.lmteam.com`;
+          } else {
+            const fallbackEmail = cleanInputEmail || (matchedAth?.email || '').trim().toLowerCase();
+            if (!isValidEmail(fallbackEmail)) {
+              return res.status(400).json({
+                error: 'INVALID_EMAIL',
+                message: 'Informe um Telefone / WhatsApp com DDD válido (ou e-mail) para o aluno.'
+              });
+            }
+
+            // Protege contra colisão com contas administrativas no Firebase Auth
+            const adminCol = db.collection('admins');
+            const adminSnap =
+              typeof adminCol?.where === 'function'
+                ? await adminCol.where('email', '==', fallbackEmail).limit(1).get()
+                : null;
+            if ((adminSnap && !adminSnap.empty) || fallbackEmail === MASTER_ADMIN_EMAIL.toLowerCase()) {
+              return res.status(400).json({
+                error: 'INVALID_EMAIL',
+                message:
+                  'Este e-mail pertence a uma conta administrativa. Informe o Telefone / WhatsApp com DDD do aluno para gerar o convite.'
+              });
+            }
+            targetEmail = fallbackEmail;
+          }
+        } else if (userType === 'prescriber') {
+          resolvedUserType = 'prescriber';
+          if (!isValidEmail(cleanInputEmail)) {
+            return res.status(400).json({
+              error: 'INVALID_EMAIL',
+              message: 'E-mail válido do prescritor é obrigatório para gerar o convite.'
+            });
+          }
+
+          if (!actor.isAdmin && !actor.isMaster) {
+            return res.status(403).json({
+              error: 'FORBIDDEN',
+              message: 'Apenas Administradores Gerais ou Prescritores Master podem gerar links para prescritores.'
+            });
+          }
+
+          let matchedPresc: Record<string, any> | null = null;
+          if (targetId) {
+            const pSnap = await db.collection('prescribers').doc(targetId).get();
+            if (pSnap.exists) {
+              matchedPresc = { ...pSnap.data(), id: pSnap.id };
+            }
+          }
+          if (!matchedPresc) {
+            matchedPresc = await findDocByUidOrEmail('prescribers', '', cleanInputEmail);
+          }
+
+          if (matchedPresc) {
+            resolvedTargetId = matchedPresc.id || resolvedTargetId;
+            resolvedTargetName = matchedPresc.name || resolvedTargetName;
+            if (localDigits.length < 10 && matchedPresc.phone) {
+              localDigits = extractLocalBrazilianDigits(matchedPresc.phone);
+            }
+            if (matchedPresc.isAdmin && !actor.isAdmin) {
+              return res.status(403).json({
+                error: 'FORBIDDEN',
+                message: 'Prescritores Master não podem gerar link de redefinição para um Administrador Geral.'
+              });
+            }
+          }
+
+          targetEmail = cleanInputEmail;
+        } else {
+          if (!isValidEmail(cleanInputEmail)) {
+            return res.status(400).json({
+              error: 'INVALID_EMAIL',
+              message: 'E-mail do usuário é obrigatório.'
+            });
+          }
+
+          let matchedAth = await findDocByUidOrEmail('athletes', '', cleanInputEmail);
+          const phoneMatch = cleanInputEmail.match(/^(\d{10,11})@athlete\.lmteam\.com$/i);
+          if (!matchedAth && phoneMatch) {
+            const allAthSnap = await db.collection('athletes').get();
+            allAthSnap?.forEach((docSnap: any) => {
+              if (matchedAth) return;
+              const d = docSnap.data() || {};
+              if (extractLocalBrazilianDigits(d.phone) === phoneMatch[1]) {
+                matchedAth = { ...d, id: docSnap.id };
+              }
+            });
+          }
+
+          if (!actor.isAdmin) {
+            if (!matchedAth || !isLinkedProfessionalForAthlete(actor, matchedAth, matchedAth.id)) {
+              return res.status(403).json({
+                error: 'FORBIDDEN',
+                message: 'Você só pode gerar links de redefinição para alunos vinculados a você.'
+              });
+            }
+          }
+
+          if (matchedAth) {
+            resolvedUserType = 'athlete';
+            resolvedTargetId = matchedAth.id || resolvedTargetId;
+            resolvedTargetName = matchedAth.name || resolvedTargetName;
+          }
+          targetEmail = cleanInputEmail;
         }
 
         const resetToken = crypto.randomBytes(32).toString('hex');
@@ -1043,6 +1205,10 @@ export function createAdminRoutes({ db, authService, authenticateUser, helpers }
         await db.collection('password_reset_tokens').doc(tokenHash).set({
           tokenHash,
           email: targetEmail,
+          userType: resolvedUserType || null,
+          targetId: resolvedTargetId || null,
+          targetName: resolvedTargetName || null,
+          phone: localDigits || null,
           expiresAt,
           consumed: false,
           createdAt: new Date().toISOString(),
@@ -1056,17 +1222,18 @@ export function createAdminRoutes({ db, authService, authenticateUser, helpers }
           actorUid: actor.uid,
           actorEmail: actor.email,
           action: 'ADMIN_GENERATED_RESET_LINK',
-          resource: 'user',
-          resourceId: targetEmail,
-          details: `Link seguro de redefinição gerado para ${targetEmail} (hash armazenado no Firestore).`,
-          changes: { generatedBy: actor.uid, targetEmail, expiresAt },
+          resource: resolvedUserType || 'user',
+          resourceId: resolvedTargetId || targetEmail,
+          details: `Link seguro de redefinição/convite gerado para ${resolvedTargetName || targetEmail} (hash armazenado no Firestore).`,
+          changes: { generatedBy: actor.uid, targetEmail, userType: resolvedUserType, expiresAt },
           ip: req.ip
         });
 
         res.json({
           success: true,
-          message: `Link oficial de redefinição gerado com sucesso para ${targetEmail}.`,
+          message: `Link oficial gerado com sucesso para ${resolvedTargetName || targetEmail}.`,
           resetLink: directResetLink,
+          authEmail: targetEmail,
           expiresIn: '24 horas'
         });
       } catch (err: any) {

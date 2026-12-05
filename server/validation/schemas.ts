@@ -112,9 +112,25 @@ export const requestPasswordResetSchema = z.object({
   email: z.string().trim().toLowerCase().email('Informe um e-mail válido.')
 });
 
-export const generateUserResetLinkSchema = z.object({
-  email: z.string().trim().toLowerCase().email('E-mail do usuário é obrigatório.')
-});
+export const generateUserResetLinkSchema = z
+  .object({
+    email: z.string().trim().toLowerCase().optional(),
+    phone: z.string().trim().max(40).optional(),
+    userType: z.enum(['athlete', 'prescriber']).optional(),
+    targetId: z.string().trim().max(128).optional(),
+    targetName: z.string().trim().max(120).optional()
+  })
+  .refine(
+    (data) => {
+      const hasValidEmail = Boolean(data.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email));
+      const phoneDigits = (data.phone || '').replace(/\D/g, '');
+      const hasValidPhone = phoneDigits.length >= 10;
+      return hasValidEmail || hasValidPhone;
+    },
+    {
+      message: 'Informe um e-mail válido ou telefone com DDD do usuário.'
+    }
+  );
 
 export const verifyResetTokenSchema = z.object({
   token: z.string().trim().min(1, 'Token e e-mail são obrigatórios.'),

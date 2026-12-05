@@ -4,7 +4,7 @@ import {
   validateUserProfileUpdate,
   validateUserSelfRegistration
 } from '../../src/services/userSecurity';
-import { projectPublicPrescriber } from '../lib/helpers';
+import { isLinkedProfessionalForAthlete, projectPublicPrescriber } from '../lib/helpers';
 import type { AuthenticatedRequest, FirestoreHelpers } from '../types';
 
 interface UserRoutesDeps {
@@ -117,6 +117,106 @@ export function createUserRoutes({ db, authenticateUser, helpers }: UserRoutesDe
         success: false,
         error: 'FIRESTORE_UNAVAILABLE',
         message: 'Falha ao consultar atletas no Firestore.'
+      });
+    }
+  });
+
+  router.put('/api/athletes/:athleteId', authenticateUser, async (req: AuthenticatedRequest, res: Response) => {
+    const actor = req.user!;
+    const athleteId = Array.isArray(req.params.athleteId) ? req.params.athleteId[0] : req.params.athleteId;
+
+    if (!athleteId || !/^[a-zA-Z0-9_\-.]{1,128}$/.test(athleteId)) {
+      return res.status(400).json({
+        error: 'BAD_REQUEST',
+        message: 'Identificador de atleta inválido.'
+      });
+    }
+
+    const rawBody = req.body && typeof req.body === 'object' ? req.body : {};
+    const secretKeys = new Set(['password', 'accessPassword', 'tempPassword']);
+    const hasSecretKey = (val: unknown, depth = 0): boolean => {
+      if (!val || typeof val !== 'object' || depth > 5) return false;
+      if (Array.isArray(val)) return val.some((item) => hasSecretKey(item, depth + 1));
+      for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+        if (secretKeys.has(k)) return true;
+        if (v && typeof v === 'object' && hasSecretKey(v, depth + 1)) return true;
+      }
+      return false;
+    };
+
+    if (hasSecretKey(rawBody)) {
+      return res.status(400).json({
+        error: 'BAD_REQUEST',
+        message: 'Campos de senha em texto plano não são permitidos no cadastro de atletas.'
+      });
+    }
+
+    try {
+      const athRef = db.collection('athletes').doc(athleteId);
+      const existingSnap = await athRef.get();
+      const existingData = existingSnap.exists ? existingSnap.data() || {} : {};
+
+      if (!actor.isAdmin && !actor.isMaster) {
+        if (actor.role === 'coach') {
+          if (existingSnap.exists && !isLinkedProfessionalForAthlete(actor, existingData, athleteId)) {
+            return res.status(403).json({
+              error: 'FORBIDDEN',
+              message: 'Treinadores só podem atualizar cadastros de alunos vinculados.'
+            });
+          }
+        } else if (actor.role === 'nutritionist' || actor.role === 'doctor') {
+          if (!existingSnap.exists || !isLinkedProfessionalForAthlete(actor, existingData, athleteId)) {
+            return res.status(403).json({
+              error: 'FORBIDDEN',
+              message: 'Profissional sem vínculo autorizado para alterar este atleta.'
+            });
+          }
+        } else {
+          return res.status(403).json({
+            error: 'FORBIDDEN',
+            message: 'Acesso negado para cadastrar ou editar alunos.'
+          });
+        }
+      }
+
+      const merged = {
+        ...existingData,
+        ...rawBody,
+        id: athleteId
+      };
+      if (!actor.isAdmin && actor.role === 'coach' && !existingSnap.exists && !merged.coachId) {
+        merged.coachId = actor.uid;
+      }
+
+      const sanitized = sanitizeUserEntity(merged);
+      if (sanitized.status === 'SYNCED' || !sanitized.status) {
+        sanitized.status = existingData.status === 'SYNCED' ? 'Ativo' : existingData.status || 'Ativo';
+      }
+      sanitized.updatedAt = Date.now();
+
+      await athRef.set(sanitized, { merge: true });
+
+      await recordAuditLog({
+        actorUid: actor.uid,
+        actorEmail: actor.email,
+        action: 'UPSERT_ATHLETE',
+        resource: 'athlete',
+        resourceId: athleteId,
+        details: `Cadastro do atleta ${sanitized.name || athleteId} salvo via backend.`,
+        changes: sanitized,
+        ip: req.ip
+      });
+
+      return res.json({
+        success: true,
+        athlete: sanitized
+      });
+    } catch (err: any) {
+      console.error('Error saving /api/athletes/:athleteId:', err?.message || err);
+      return res.status(503).json({
+        success: false,
+        error: 'FIRESTORE_UNAVAILABLE',
+        message: 'Falha ao persistir cadastro do atleta no Firestore.'
       });
     }
   });

@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { Router, type Request, type Response, type RequestHandler } from 'express';
 import { sanitizeUserEntity, validateAccountStatus, validateAuthorizedProfile } from '../../src/services/userSecurity';
+import { extractLocalBrazilianDigits } from '../../src/utils/whatsappInvite';
 import { mapRoleTypeToSystemRole, sha256Hex } from '../lib/helpers';
 import type { AuthenticatedRequest, FirestoreHelpers } from '../types';
 import {
@@ -78,6 +79,23 @@ export function createAuthRoutes({
           error: 'PROFILE_ABSENT',
           message: 'Cadastro ausente no sistema. O acesso só é liberado para perfis previamente autorizados pela equipe.'
         });
+      }
+
+      if (profileData.role === 'athlete' && profileData.athleteId) {
+        const athSnap = await db.collection('athletes').doc(profileData.athleteId).get();
+        if (athSnap.exists) {
+          const athData = athSnap.data() || {};
+          profileData = {
+            ...athData,
+            ...profileData,
+            id: profileData.athleteId,
+            firebaseUid: user.uid,
+            status:
+              profileData.status === 'SYNCED'
+                ? 'Ativo'
+                : profileData.status || (athData.status === 'SYNCED' ? 'Ativo' : athData.status) || 'Ativo'
+          };
+        }
       }
 
       const statusCheck = validateAccountStatus(profileData.status);
@@ -333,23 +351,161 @@ export function createAuthRoutes({
         });
       }
 
-      const userRecord = await authService.getUserByEmail(cleanEmail);
-      await authService.updateUser(userRecord.uid, { password: newPassword });
+      let userRecord: any = null;
+      try {
+        userRecord = await authService.getUserByEmail(cleanEmail);
+        await authService.updateUser(userRecord.uid, { password: newPassword });
+      } catch (authErr: any) {
+        if (authErr?.code === 'auth/user-not-found' && typeof authService.createUser === 'function') {
+          userRecord = await authService.createUser({
+            email: cleanEmail,
+            password: newPassword,
+            displayName: tokenData.targetName || undefined,
+            emailVerified: true
+          });
+        } else {
+          throw authErr;
+        }
+      }
 
       const nowIso = new Date().toISOString();
       await tokenRef.set({ consumed: true, consumedAt: nowIso }, { merge: true });
 
-      const userDocRef = db.collection('users').doc(userRecord.uid);
-      const userDocSnap = await userDocRef.get();
-      if (userDocSnap.exists) {
-        await userDocRef.set(
+      const isAthleteReset =
+        tokenData.userType === 'athlete' || cleanEmail.endsWith('@athlete.lmteam.com');
+
+      if (isAthleteReset) {
+        let matchedAth: Record<string, any> | null = null;
+        if (tokenData.targetId) {
+          const athSnap = await db.collection('athletes').doc(tokenData.targetId).get();
+          if (athSnap.exists) {
+            matchedAth = { ...athSnap.data(), id: athSnap.id };
+          }
+        }
+        if (!matchedAth) {
+          matchedAth = await findDocByUidOrEmail('athletes', userRecord.uid, cleanEmail);
+        }
+        if (!matchedAth && tokenData.phone) {
+          const allAthSnap = await db.collection('athletes').get();
+          allAthSnap?.forEach((docSnap: any) => {
+            if (matchedAth) return;
+            const d = docSnap.data() || {};
+            if (extractLocalBrazilianDigits(d.phone) === tokenData.phone) {
+              matchedAth = { ...d, id: docSnap.id };
+            }
+          });
+        }
+
+        const resolvedAthleteId = matchedAth?.id || tokenData.targetId || userRecord.uid;
+        if (matchedAth) {
+          await db.collection('athletes').doc(matchedAth.id).set(
+            {
+              firebaseUid: userRecord.uid,
+              passwordChangedAt: nowIso,
+              updatedAt: Date.now()
+            },
+            { merge: true }
+          );
+        }
+
+        const rawAthStatus = matchedAth?.status;
+        const normalizedAthStatus = rawAthStatus === 'SYNCED' ? 'Ativo' : rawAthStatus || 'Ativo';
+
+        await db.collection('users').doc(userRecord.uid).set(
           {
+            id: userRecord.uid,
+            email: cleanEmail,
+            name: matchedAth?.name || tokenData.targetName || 'Atleta',
+            role: 'athlete',
+            athleteId: resolvedAthleteId,
+            phone: matchedAth?.phone || tokenData.phone || '',
+            status: normalizedAthStatus,
             passwordChangedAt: nowIso,
             requiresPasswordChange: false,
             updatedAt: nowIso
           },
           { merge: true }
         );
+
+        if (typeof authService.setCustomUserClaims === 'function') {
+          const adminCheckSnap = await db.collection('admins').doc(userRecord.uid).get();
+          if (!adminCheckSnap.exists) {
+            await authService.setCustomUserClaims(userRecord.uid, {
+              role: 'athlete',
+              admin: false,
+              isMaster: false
+            });
+          }
+        }
+      } else {
+        let matchedPresc: Record<string, any> | null = null;
+        if (tokenData.targetId) {
+          const pSnap = await db.collection('prescribers').doc(tokenData.targetId).get();
+          if (pSnap.exists) {
+            matchedPresc = { ...pSnap.data(), id: pSnap.id };
+          }
+        }
+        if (!matchedPresc) {
+          matchedPresc = await findDocByUidOrEmail('prescribers', userRecord.uid, cleanEmail);
+        }
+
+        if (tokenData.userType === 'prescriber' || matchedPresc) {
+          const resolvedPrescId = matchedPresc?.id || tokenData.targetId;
+          const isAdminFlag = Boolean(matchedPresc?.isAdmin);
+          const isMasterFlag = Boolean(isAdminFlag || matchedPresc?.isMaster);
+          const mappedRole = mapRoleTypeToSystemRole(matchedPresc?.roleType, isAdminFlag);
+
+          if (matchedPresc) {
+            await db.collection('prescribers').doc(matchedPresc.id).set(
+              {
+                firebaseUid: userRecord.uid,
+                passwordChangedAt: nowIso,
+                updatedAt: nowIso
+              },
+              { merge: true }
+            );
+          }
+
+          await db.collection('users').doc(userRecord.uid).set(
+            {
+              id: userRecord.uid,
+              email: cleanEmail,
+              name: matchedPresc?.name || tokenData.targetName || 'Prescritor',
+              role: mappedRole,
+              ...(resolvedPrescId ? { prescriberId: resolvedPrescId } : {}),
+              isAdmin: isAdminFlag,
+              isMaster: isMasterFlag,
+              status: matchedPresc?.status === 'SYNCED' ? 'Ativo' : matchedPresc?.status || 'Ativo',
+              passwordChangedAt: nowIso,
+              requiresPasswordChange: false,
+              updatedAt: nowIso
+            },
+            { merge: true }
+          );
+
+          if (typeof authService.setCustomUserClaims === 'function') {
+            const adminCheckSnap = await db.collection('admins').doc(userRecord.uid).get();
+            const preserveAdmin = isAdminFlag || adminCheckSnap.exists;
+            await authService.setCustomUserClaims(userRecord.uid, {
+              role: preserveAdmin ? 'admin' : mappedRole,
+              admin: preserveAdmin,
+              isMaster: preserveAdmin || isMasterFlag
+            });
+          }
+        } else {
+          const userDocRef = db.collection('users').doc(userRecord.uid);
+          const userDocSnap = await userDocRef.get();
+          if (userDocSnap.exists) {
+            await userDocRef.set(
+              {
+                passwordChangedAt: nowIso,
+                requiresPasswordChange: false,
+                updatedAt: nowIso
+              },
+              { merge: true }
+            );
+          }
+        }
       }
 
       await recordAuditLog({

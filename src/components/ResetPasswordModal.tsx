@@ -18,11 +18,18 @@ import {
   Eye,
   EyeOff,
   User,
-  Users
+  Users,
+  Phone
 } from 'lucide-react';
 import { PrescriberProfile } from '../types';
 import { soundFx } from '../utils/audio';
 import { adminService } from '../services/adminService';
+import {
+  buildInviteWhatsAppMessage,
+  buildWhatsAppShareUrl,
+  extractLocalBrazilianDigits,
+  formatBrazilianPhone
+} from '../utils/whatsappInvite';
 
 export interface ResetPasswordModalProps {
   isOpen: boolean;
@@ -177,17 +184,15 @@ export const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({
   // Build WhatsApp Share Link
   const getWhatsAppShareUrl = () => {
     if (!resetLink) return '#';
-    const userName = selectedUser?.name || 'Atleta';
-    const message = `Olá, ${userName}! 👋\n\nSegue seu link oficial e seguro para redefinir sua senha de acesso na LM Team Assessoria:\n\n🔗 ${resetLink}\n\n*Validade:* 24 horas.\nBons treinos! 💪`;
-
-    let cleanPhone = (selectedUser?.phone || '').replace(/\D/g, '');
-    if (cleanPhone.length >= 10 && cleanPhone.length <= 11) {
-      cleanPhone = `55${cleanPhone}`;
-    }
-    if (cleanPhone.length >= 12) {
-      return `https://api.whatsapp.com/send?phone=${cleanPhone}&text=${encodeURIComponent(message)}`;
-    }
-    return `https://api.whatsapp.com/send?text=${encodeURIComponent(message)}`;
+    const message = buildInviteWhatsAppMessage({
+      name: selectedUser?.name || 'Atleta',
+      resetLink,
+      userType: selectedUser?.type || 'athlete',
+      phone: selectedUser?.phone,
+      email: emailInput.trim() || selectedUser?.email,
+      isFirstAccess: false
+    });
+    return buildWhatsAppShareUrl(selectedUser?.phone, message);
   };
 
   // 1. Generate Direct Link
@@ -204,8 +209,17 @@ export const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({
       return;
     }
 
-    const emailToSend = emailInput.trim() || selectedUser?.email?.trim();
-    if (!emailToSend || !emailToSend.includes('@')) {
+    const emailToSend = (emailInput.trim() || selectedUser?.email?.trim() || '').toLowerCase();
+    const isAthleteTarget = selectedUser?.type === 'athlete';
+    const athletePhoneDigits = extractLocalBrazilianDigits(selectedUser?.phone);
+
+    if (isAthleteTarget) {
+      if (athletePhoneDigits.length < 10 && (!emailToSend || !emailToSend.includes('@'))) {
+        soundFx.playAlert();
+        setErrorMessage('Informe um Telefone / WhatsApp com DDD ou e-mail válido para gerar o link direto do aluno.');
+        return;
+      }
+    } else if (!emailToSend || !emailToSend.includes('@')) {
       soundFx.playAlert();
       setErrorMessage('Informe um e-mail válido para gerar o link direto de redefinição.');
       return;
@@ -213,7 +227,25 @@ export const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({
 
     setIsSubmitting(true);
     try {
-      const adminRes = await adminService.generateUserResetLink(emailToSend);
+      const adminRes = await adminService.generateUserResetLink(
+        isAthleteTarget
+          ? {
+              userType: 'athlete',
+              targetId: selectedUser?.id,
+              targetName: selectedUser?.name,
+              phone: selectedUser?.phone,
+              email: emailToSend || undefined
+            }
+          : selectedUser?.type === 'prescriber'
+            ? {
+                userType: 'prescriber',
+                targetId: selectedUser.id,
+                targetName: selectedUser.name,
+                phone: selectedUser.phone,
+                email: emailToSend
+              }
+            : emailToSend
+      );
       if (adminRes.success && adminRes.resetLink) {
         setResetLink(adminRes.resetLink);
         soundFx.playSuccess();
@@ -534,10 +566,33 @@ export const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({
                   </p>
                 </div>
 
+                {selectedUser?.type === 'athlete' && extractLocalBrazilianDigits(selectedUser.phone).length >= 10 && (
+                  <div className="p-3 rounded-2xl bg-emerald-950/30 border border-emerald-500/30 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2">
+                      <Phone className="w-4 h-4 text-emerald-400 shrink-0" />
+                      <div>
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-300">
+                          Telefone / WhatsApp (ID de Login do Aluno)
+                        </p>
+                        <p className="text-xs font-mono font-bold text-white mt-0.5">
+                          {formatBrazilianPhone(selectedUser.phone)}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="px-2 py-0.5 rounded text-[9px] font-mono bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                      Firebase Auth
+                    </span>
+                  </div>
+                )}
+
                 <div className="space-y-1.5">
                   <label className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
                     <Mail className="w-3.5 h-3.5 text-violet-400" />
-                    <span>E-mail do Usuário no Firebase Auth</span>
+                    <span>
+                      {selectedUser?.type === 'athlete'
+                        ? 'E-mail de Contato do Aluno (Opcional se possuir WhatsApp)'
+                        : 'E-mail do Usuário no Firebase Auth'}
+                    </span>
                   </label>
                   <input
                     type="email"
@@ -547,7 +602,9 @@ export const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({
                       if (errorMessage) setErrorMessage(null);
                     }}
                     placeholder="usuario@lmteam.com"
-                    required
+                    required={
+                      !(selectedUser?.type === 'athlete' && extractLocalBrazilianDigits(selectedUser.phone).length >= 10)
+                    }
                     className="w-full px-4 py-2.5 rounded-2xl bg-slate-950/80 border border-white/15 focus:border-violet-400 text-white text-sm outline-none placeholder:text-slate-500"
                   />
                 </div>
@@ -632,7 +689,11 @@ export const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({
                   <button
                     type="button"
                     onClick={handleGenerateDirectLink}
-                    disabled={isSubmitting || !emailInput.trim()}
+                    disabled={
+                      isSubmitting ||
+                      (!(selectedUser?.type === 'athlete' && extractLocalBrazilianDigits(selectedUser.phone).length >= 10) &&
+                        !emailInput.trim())
+                    }
                     className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-violet-600 via-indigo-600 to-purple-600 hover:from-violet-500 hover:via-indigo-500 hover:to-purple-500 text-white font-black text-xs shadow-xl shadow-violet-950/50 transition flex items-center justify-center gap-2 disabled:opacity-50"
                   >
                     {isSubmitting ? (

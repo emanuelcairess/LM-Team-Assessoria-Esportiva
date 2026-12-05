@@ -375,11 +375,22 @@ class AdminService {
   }
 
   /**
-   * Administrative Operation: Generate Official Password Reset Link for Managed User
+   * Administrative Operation: Generate Official Password Reset / First-Access Invite Link
    */
-  public async generateUserResetLink(email: string): Promise<{
+  public async generateUserResetLink(
+    target:
+      | string
+      | {
+          email?: string;
+          phone?: string;
+          userType?: 'athlete' | 'prescriber';
+          targetId?: string;
+          targetName?: string;
+        }
+  ): Promise<{
     success: boolean;
     resetLink?: string;
+    authEmail?: string;
     message?: string;
     error?: string;
   }> {
@@ -388,6 +399,17 @@ class AdminService {
       return { success: false, error: 'Sessão expirada. Autentique-se como Administrador ou Treinador.' };
     }
 
+    const bodyPayload =
+      typeof target === 'string'
+        ? { email: target.toLowerCase().trim() }
+        : {
+            ...(target.email ? { email: target.email.toLowerCase().trim() } : {}),
+            ...(target.phone ? { phone: target.phone.trim() } : {}),
+            ...(target.userType ? { userType: target.userType } : {}),
+            ...(target.targetId ? { targetId: target.targetId.trim() } : {}),
+            ...(target.targetName ? { targetName: target.targetName.trim() } : {})
+          };
+
     try {
       const response = await fetch('/api/admin/generate-user-reset-link', {
         method: 'POST',
@@ -395,16 +417,21 @@ class AdminService {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`
         },
-        body: JSON.stringify({ email: email.toLowerCase().trim() })
+        body: JSON.stringify(bodyPayload)
       });
       const result = await response.json();
       if (response.ok && result.success) {
-        return { success: true, resetLink: result.resetLink, message: result.message };
+        return {
+          success: true,
+          resetLink: result.resetLink,
+          authEmail: result.authEmail,
+          message: result.message
+        };
       }
-      return { success: false, error: result.message || result.error || 'Falha ao gerar link de redefinição.' };
+      return { success: false, error: result.message || result.error || 'Falha ao gerar link de acesso.' };
     } catch (err: any) {
       console.error('Error in generateUserResetLink:', err);
-      return { success: false, error: 'Erro de comunicação ao gerar link de redefinição.' };
+      return { success: false, error: 'Erro de comunicação ao gerar link de acesso.' };
     }
   }
 
