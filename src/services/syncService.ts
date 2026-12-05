@@ -482,6 +482,17 @@ export class SyncService {
   private customStorage: Storage | null = null;
   private lastSyncedCount: number = 0;
   private rateLimitUntil: number = 0;
+  private backendPlansCache = new Map<
+    string,
+    {
+      expiresAt: number;
+      promise: Promise<{
+        nutritionPlan: NutritionPlan | null;
+        workoutSplits: WorkoutSplit[];
+        supplements: SupplementItem[];
+      } | null>;
+    }
+  >();
 
   constructor(customDb?: Firestore | null, customStorage?: Storage | null) {
     if (customDb !== undefined) {
@@ -505,6 +516,115 @@ export class SyncService {
 
   private getEffectiveDb(): Firestore | null {
     return this.customDb !== null ? this.customDb : db;
+  }
+
+  public invalidateBackendPlansCache(athleteId?: string): void {
+    if (athleteId) {
+      this.backendPlansCache.delete(athleteId);
+    } else {
+      this.backendPlansCache.clear();
+    }
+  }
+
+  private async fetchAthletePlansFromBackend(athleteId: string): Promise<{
+    nutritionPlan: NutritionPlan | null;
+    workoutSplits: WorkoutSplit[];
+    supplements: SupplementItem[];
+  } | null> {
+    const currentUser = auth?.currentUser;
+    if (!currentUser || !athleteId || typeof window === 'undefined' || typeof window.fetch !== 'function') {
+      return null;
+    }
+
+    const now = Date.now();
+    const cached = this.backendPlansCache.get(athleteId);
+    if (cached && cached.expiresAt > now) {
+      return cached.promise;
+    }
+
+    const promise = (async () => {
+      try {
+        const token = await currentUser.getIdToken();
+        const res = await fetch(`/api/athletes/${encodeURIComponent(athleteId)}/plans`, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (!res.ok) {
+          this.backendPlansCache.delete(athleteId);
+          return null;
+        }
+        const data = await res.json();
+        return {
+          nutritionPlan: data?.nutritionPlan && Array.isArray(data.nutritionPlan.meals)
+            ? (data.nutritionPlan as NutritionPlan)
+            : null,
+          workoutSplits: Array.isArray(data?.workoutSplits) ? (data.workoutSplits as WorkoutSplit[]) : [],
+          supplements: Array.isArray(data?.supplements) ? (data.supplements as SupplementItem[]) : []
+        };
+      } catch {
+        this.backendPlansCache.delete(athleteId);
+        return null;
+      }
+    })();
+
+    this.backendPlansCache.set(athleteId, {
+      expiresAt: now + 2000,
+      promise
+    });
+
+    return promise;
+  }
+
+  private async persistPrescriptionViaBackend(
+    domain: 'prescription_nutrition' | 'prescription_workout' | 'prescription_supplement',
+    athleteId: string,
+    docId: string,
+    operation: 'INSERT' | 'UPDATE' | 'DELETE',
+    data: Record<string, any>
+  ): Promise<boolean> {
+    const currentUser = auth?.currentUser;
+    if (!currentUser || !athleteId || typeof window === 'undefined' || typeof window.fetch !== 'function') {
+      return false;
+    }
+
+    try {
+      const token = await currentUser.getIdToken();
+      let url = '';
+      let method: 'PUT' | 'DELETE' = 'PUT';
+      let body: string | undefined;
+
+      if (domain === 'prescription_nutrition') {
+        url = `/api/athletes/${encodeURIComponent(athleteId)}/nutrition`;
+        body = JSON.stringify(data);
+      } else if (domain === 'prescription_workout') {
+        url = `/api/athletes/${encodeURIComponent(athleteId)}/workouts`;
+        body = JSON.stringify(Array.isArray(data) ? { splits: data, athleteId } : data);
+      } else {
+        const itemId = docId || data?.id;
+        if (!itemId) return false;
+        url = `/api/athletes/${encodeURIComponent(athleteId)}/supplements/${encodeURIComponent(itemId)}`;
+        if (operation === 'DELETE') {
+          method = 'DELETE';
+        } else {
+          body = JSON.stringify(data);
+        }
+      }
+
+      const res = await fetch(url, {
+        method,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          ...(body ? { 'Content-Type': 'application/json' } : {})
+        },
+        ...(body ? { body } : {})
+      });
+      if (!res.ok) {
+        return false;
+      }
+      this.invalidateBackendPlansCache(athleteId);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   private getStorage(): Storage | null {
@@ -1058,6 +1178,7 @@ export class SyncService {
     });
 
     const confirmedItemIds = new Set<string>();
+    const confirmedDomains = new Set<SyncEntityDomain>();
     const results: SyncItemResult[] = [];
     let syncedCount = 0;
     let failedCount = 0;
@@ -1106,6 +1227,10 @@ export class SyncService {
 
         // CONFIRMED by Firestore
         confirmedItemIds.add(item.id);
+        confirmedDomains.add(item.domain);
+        if (item.domain.startsWith('prescription_')) {
+          this.invalidateBackendPlansCache(payload.athleteId);
+        }
         syncedCount++;
         item.syncedAt = Date.now();
 
@@ -1121,6 +1246,37 @@ export class SyncService {
       } catch (writeErr: any) {
         const errorMsg = writeErr?.message || String(writeErr);
         const category = classifySyncError(writeErr);
+
+        if (
+          category === 'PERMISSION' &&
+          (item.domain === 'prescription_nutrition' ||
+            item.domain === 'prescription_workout' ||
+            item.domain === 'prescription_supplement')
+        ) {
+          const backendOk = await this.persistPrescriptionViaBackend(
+            item.domain,
+            payload.athleteId,
+            validation.documentId,
+            item.operation,
+            payload.data
+          );
+          if (backendOk) {
+            confirmedItemIds.add(item.id);
+            confirmedDomains.add(item.domain);
+            syncedCount++;
+            item.syncedAt = Date.now();
+            results.push({
+              itemId: item.id,
+              domain: item.domain,
+              entityId: item.entityId,
+              operation: item.operation,
+              fullPath: validation.fullPath,
+              status: 'CONFIRMED',
+              syncedAt: item.syncedAt
+            });
+            continue;
+          }
+        }
 
         item.retryCount = (item.retryCount || 0) + 1;
         item.lastError = errorMsg;
@@ -1174,11 +1330,25 @@ export class SyncService {
         id: `log_${Date.now()}`,
         timestamp: new Date().toLocaleTimeString('pt-BR'),
         type: 'SYNC_SUCCESS',
+        ...(confirmedDomains.size === 1 ? { domain: Array.from(confirmedDomains)[0] } : {}),
         message: `Sincronização confirmada! ${syncedCount} documento(s) gravados com sucesso no Firestore.`,
         syncedCount,
         errorCount: 0
       };
       this.notify(successLog);
+      if (confirmedDomains.size > 1) {
+        for (const confirmedDomain of confirmedDomains) {
+          if (confirmedDomain.startsWith('prescription_')) {
+            this.notify({
+              id: `log_${Date.now()}_${confirmedDomain}`,
+              timestamp: new Date().toLocaleTimeString('pt-BR'),
+              type: 'SYNC_SUCCESS',
+              domain: confirmedDomain,
+              message: `Sincronização confirmada (${confirmedDomain}).`
+            });
+          }
+        }
+      }
     } else if (syncedCount > 0 && failedCount > 0) {
       const partialLog: SyncLogEntry = {
         id: `log_${Date.now()}`,
@@ -1279,23 +1449,27 @@ export class SyncService {
    */
   public async loadSupplementsFromFirestore(athleteId: string): Promise<SupplementItem[]> {
     const currentDb = this.getEffectiveDb();
-    if (!currentDb || !athleteId) return [];
+    if (!athleteId) return [];
 
-    try {
-      const collectionPath = `prescriptions/supplements/athletes/${athleteId}/items`;
-      const snap = await getDocs(collection(currentDb, collectionPath));
-      const list: SupplementItem[] = [];
-      snap.forEach((docSnap) => {
-        const data = docSnap.data();
-        if (data) {
-          list.push({ id: docSnap.id, ...data } as SupplementItem);
-        }
-      });
-      return list;
-    } catch (err) {
-      console.warn(`Could not load supplements for athlete ${athleteId} from Firestore:`, err);
-      return [];
+    if (currentDb) {
+      try {
+        const collectionPath = `prescriptions/supplements/athletes/${athleteId}/items`;
+        const snap = await getDocs(collection(currentDb, collectionPath));
+        const list: SupplementItem[] = [];
+        snap.forEach((docSnap) => {
+          const data = docSnap.data();
+          if (data) {
+            list.push({ id: docSnap.id, ...data } as SupplementItem);
+          }
+        });
+        if (list.length > 0) return list;
+      } catch (err) {
+        console.warn(`Could not load supplements for athlete ${athleteId} from Firestore:`, err);
+      }
     }
+
+    const backendPlans = await this.fetchAthletePlansFromBackend(athleteId);
+    return backendPlans?.supplements || [];
   }
 
   /**
@@ -1303,7 +1477,7 @@ export class SyncService {
    */
   public async saveSupplementToFirestore(athleteId: string, supplement: SupplementItem): Promise<boolean> {
     const currentDb = this.getEffectiveDb();
-    if (!currentDb || !athleteId || !supplement.id) return false;
+    if (!athleteId || !supplement.id) return false;
 
     const validation = validateFirestorePath(
       `prescriptions/supplements/athletes/${athleteId}/items`,
@@ -1314,22 +1488,43 @@ export class SyncService {
       return false;
     }
 
-    try {
-      await executeWithExponentialBackoff(
-        () => setDoc(doc(currentDb, validation.collectionPath, validation.documentId), supplement, { merge: true }),
-        { operationName: `saveSupplement-${supplement.id}`, maxRetries: 2 }
-      );
+    if (currentDb) {
+      try {
+        await executeWithExponentialBackoff(
+          () => setDoc(doc(currentDb, validation.collectionPath, validation.documentId), supplement, { merge: true }),
+          { operationName: `saveSupplement-${supplement.id}`, maxRetries: 2 }
+        );
+        this.invalidateBackendPlansCache(athleteId);
+        this.notify({
+          id: `log_${Date.now()}`,
+          timestamp: new Date().toLocaleTimeString('pt-BR'),
+          type: 'SYNC_SUCCESS',
+          domain: 'prescription_supplement',
+          message: `Suplemento "${supplement.name}" salvo no Firestore para o atleta ${athleteId}.`
+        });
+        return true;
+      } catch (err) {
+        console.warn(`Error saving supplement ${supplement.id} to Firestore:`, err);
+      }
+    }
+
+    const fallbackOk = await this.persistPrescriptionViaBackend(
+      'prescription_supplement',
+      athleteId,
+      supplement.id,
+      'UPDATE',
+      supplement
+    );
+    if (fallbackOk) {
       this.notify({
         id: `log_${Date.now()}`,
         timestamp: new Date().toLocaleTimeString('pt-BR'),
         type: 'SYNC_SUCCESS',
-        message: `Suplemento "${supplement.name}" salvo no Firestore para o atleta ${athleteId}.`
+        domain: 'prescription_supplement',
+        message: `Suplemento "${supplement.name}" salvo para o atleta ${athleteId}.`
       });
-      return true;
-    } catch (err) {
-      console.warn(`Error saving supplement ${supplement.id} to Firestore:`, err);
-      return false;
     }
+    return fallbackOk;
   }
 
   /**
@@ -1337,7 +1532,7 @@ export class SyncService {
    */
   public async deleteSupplementFromFirestore(athleteId: string, supplementId: string): Promise<boolean> {
     const currentDb = this.getEffectiveDb();
-    if (!currentDb || !athleteId || !supplementId) return false;
+    if (!athleteId || !supplementId) return false;
 
     const validation = validateFirestorePath(
       `prescriptions/supplements/athletes/${athleteId}/items`,
@@ -1348,22 +1543,43 @@ export class SyncService {
       return false;
     }
 
-    try {
-      await executeWithExponentialBackoff(
-        () => deleteDoc(doc(currentDb, validation.collectionPath, validation.documentId)),
-        { operationName: `deleteSupplement-${supplementId}`, maxRetries: 2 }
-      );
+    if (currentDb) {
+      try {
+        await executeWithExponentialBackoff(
+          () => deleteDoc(doc(currentDb, validation.collectionPath, validation.documentId)),
+          { operationName: `deleteSupplement-${supplementId}`, maxRetries: 2 }
+        );
+        this.invalidateBackendPlansCache(athleteId);
+        this.notify({
+          id: `log_${Date.now()}`,
+          timestamp: new Date().toLocaleTimeString('pt-BR'),
+          type: 'SYNC_SUCCESS',
+          domain: 'prescription_supplement',
+          message: `Suplemento ID "${supplementId}" removido da prescrição do atleta ${athleteId}.`
+        });
+        return true;
+      } catch (err) {
+        console.warn(`Error deleting supplement ${supplementId} from Firestore:`, err);
+      }
+    }
+
+    const fallbackOk = await this.persistPrescriptionViaBackend(
+      'prescription_supplement',
+      athleteId,
+      supplementId,
+      'DELETE',
+      {}
+    );
+    if (fallbackOk) {
       this.notify({
         id: `log_${Date.now()}`,
         timestamp: new Date().toLocaleTimeString('pt-BR'),
         type: 'SYNC_SUCCESS',
+        domain: 'prescription_supplement',
         message: `Suplemento ID "${supplementId}" removido da prescrição do atleta ${athleteId}.`
       });
-      return true;
-    } catch (err) {
-      console.warn(`Error deleting supplement ${supplementId} from Firestore:`, err);
-      return false;
     }
+    return fallbackOk;
   }
 
   /**
@@ -1372,21 +1588,24 @@ export class SyncService {
    */
   public async loadNutritionPlanFromFirestore(athleteId: string): Promise<NutritionPlan | null> {
     const currentDb = this.getEffectiveDb();
-    if (!currentDb || !athleteId) return null;
+    if (!athleteId) return null;
 
-    try {
-      const snap = await getDoc(doc(currentDb, 'prescriptions/nutrition/athletes', athleteId));
-      if (snap.exists()) {
-        const data = snap.data();
-        if (data && Array.isArray(data.meals)) {
-          return data as NutritionPlan;
+    if (currentDb) {
+      try {
+        const snap = await getDoc(doc(currentDb, 'prescriptions/nutrition/athletes', athleteId));
+        if (snap.exists()) {
+          const data = snap.data();
+          if (data && Array.isArray(data.meals)) {
+            return data as NutritionPlan;
+          }
         }
+      } catch (err) {
+        console.warn(`Could not load nutrition plan for athlete ${athleteId} from Firestore:`, err);
       }
-      return null;
-    } catch (err) {
-      console.warn(`Could not load nutrition plan for athlete ${athleteId} from Firestore:`, err);
-      return null;
     }
+
+    const backendPlans = await this.fetchAthletePlansFromBackend(athleteId);
+    return backendPlans?.nutritionPlan || null;
   }
 
   /**
@@ -1394,18 +1613,22 @@ export class SyncService {
    */
   public async saveNutritionPlanToFirestore(athleteId: string, plan: NutritionPlan): Promise<boolean> {
     const currentDb = this.getEffectiveDb();
-    if (!currentDb || !athleteId || !plan) return false;
+    if (!athleteId || !plan) return false;
 
-    try {
-      await executeWithExponentialBackoff(
-        () => setDoc(doc(currentDb, 'prescriptions/nutrition/athletes', athleteId), plan, { merge: true }),
-        { operationName: `saveNutritionPlan-${athleteId}`, maxRetries: 2 }
-      );
-      return true;
-    } catch (err) {
-      console.warn(`Error saving nutrition plan for athlete ${athleteId} to Firestore:`, err);
-      return false;
+    if (currentDb) {
+      try {
+        await executeWithExponentialBackoff(
+          () => setDoc(doc(currentDb, 'prescriptions/nutrition/athletes', athleteId), plan, { merge: true }),
+          { operationName: `saveNutritionPlan-${athleteId}`, maxRetries: 2 }
+        );
+        this.invalidateBackendPlansCache(athleteId);
+        return true;
+      } catch (err) {
+        console.warn(`Error saving nutrition plan for athlete ${athleteId} to Firestore:`, err);
+      }
     }
+
+    return this.persistPrescriptionViaBackend('prescription_nutrition', athleteId, athleteId, 'UPDATE', plan);
   }
 
   /**
@@ -1414,24 +1637,29 @@ export class SyncService {
    */
   public async loadWorkoutSplitsFromFirestore(athleteId: string): Promise<WorkoutSplit[] | null> {
     const currentDb = this.getEffectiveDb();
-    if (!currentDb || !athleteId) return null;
+    if (!athleteId) return null;
 
-    try {
-      const snap = await getDoc(doc(currentDb, 'prescriptions/workouts/athletes', athleteId));
-      if (snap.exists()) {
-        const data = snap.data();
-        if (data && Array.isArray(data.splits)) {
-          return data.splits as WorkoutSplit[];
+    if (currentDb) {
+      try {
+        const snap = await getDoc(doc(currentDb, 'prescriptions/workouts/athletes', athleteId));
+        if (snap.exists()) {
+          const data = snap.data();
+          if (data && Array.isArray(data.splits)) {
+            return data.splits as WorkoutSplit[];
+          }
+          if (Array.isArray(data)) {
+            return data as WorkoutSplit[];
+          }
         }
-        if (Array.isArray(data)) {
-          return data as WorkoutSplit[];
-        }
+      } catch (err) {
+        console.warn(`Could not load workouts for athlete ${athleteId} from Firestore:`, err);
       }
-      return null;
-    } catch (err) {
-      console.warn(`Could not load workouts for athlete ${athleteId} from Firestore:`, err);
-      return null;
     }
+
+    const backendPlans = await this.fetchAthletePlansFromBackend(athleteId);
+    return backendPlans?.workoutSplits && backendPlans.workoutSplits.length > 0
+      ? backendPlans.workoutSplits
+      : null;
   }
 
   /**
@@ -1439,18 +1667,28 @@ export class SyncService {
    */
   public async saveWorkoutSplitsToFirestore(athleteId: string, splits: WorkoutSplit[]): Promise<boolean> {
     const currentDb = this.getEffectiveDb();
-    if (!currentDb || !athleteId || !splits) return false;
+    if (!athleteId || !splits) return false;
 
-    try {
-      await executeWithExponentialBackoff(
-        () => setDoc(doc(currentDb, 'prescriptions/workouts/athletes', athleteId), { splits, athleteId }, { merge: true }),
-        { operationName: `saveWorkoutSplits-${athleteId}`, maxRetries: 2 }
-      );
-      return true;
-    } catch (err) {
-      console.warn(`Error saving workouts for athlete ${athleteId} to Firestore:`, err);
-      return false;
+    if (currentDb) {
+      try {
+        await executeWithExponentialBackoff(
+          () => setDoc(doc(currentDb, 'prescriptions/workouts/athletes', athleteId), { splits, athleteId }, { merge: true }),
+          { operationName: `saveWorkoutSplits-${athleteId}`, maxRetries: 2 }
+        );
+        this.invalidateBackendPlansCache(athleteId);
+        return true;
+      } catch (err) {
+        console.warn(`Error saving workouts for athlete ${athleteId} to Firestore:`, err);
+      }
     }
+
+    return this.persistPrescriptionViaBackend(
+      'prescription_workout',
+      athleteId,
+      athleteId,
+      'UPDATE',
+      { splits, athleteId }
+    );
   }
 
   /**

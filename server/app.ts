@@ -17,6 +17,7 @@ import { createAuthMiddleware } from './middleware/auth';
 import { errorHandlerMiddleware, requestLoggerMiddleware } from './middleware/requestLogger';
 import { createAuthRoutes } from './routes/authRoutes';
 import { createUserRoutes } from './routes/userRoutes';
+import { createPrescriptionRoutes } from './routes/prescriptionRoutes';
 import { createAdminRoutes } from './routes/adminRoutes';
 import { createTelemetryRoutes } from './routes/telemetryRoutes';
 import { createLgpdRoutes } from './routes/lgpdRoutes';
@@ -189,6 +190,7 @@ export function createExpressApp(deps: ServerDependencies = {}) {
   app.use(createTelemetryRoutes());
   app.use(createAuthRoutes({ db, authService, identityToolkitFn, authenticateUser, helpers }));
   app.use(createUserRoutes({ db, authenticateUser, helpers }));
+  app.use(createPrescriptionRoutes({ db, authenticateUser, helpers }));
   app.use(createAdminRoutes({ db, authService, authenticateUser, helpers }));
   app.use(createLgpdRoutes({ db, authService, storage: deps.storage, authenticateUser, helpers }));
 
