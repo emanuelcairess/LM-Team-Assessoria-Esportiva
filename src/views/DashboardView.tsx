@@ -104,11 +104,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       <motion.div
         initial={{ opacity: 0, y: 15 }}
         animate={{ opacity: 1, y: 0 }}
-        className="relative overflow-hidden rounded-3xl liquid-glass hero-dashboard p-6 sm:p-7 shadow-2xl"
+        className="relative overflow-hidden rounded-3xl liquid-glass hero-dashboard p-6 sm:p-7 shadow-lg dark:shadow-2xl"
       >
-        {/* Subtle decorative glow */}
-        <div className="absolute top-0 right-0 w-80 h-80 bg-blue-600/15 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute bottom-0 left-10 w-60 h-60 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
 
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="flex items-start sm:items-center gap-4">
@@ -168,17 +165,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           initial={{ opacity: 0, y: 15 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.1 }}
-          className="lg:col-span-2 rounded-3xl liquid-glass border border-white/10 p-6 shadow-xl"
+          className="lg:col-span-2 rounded-3xl liquid-glass border border-slate-200 dark:border-white/10 p-6 shadow-md dark:shadow-xl"
         >
           <div className="flex items-center justify-between mb-5">
             <div className="flex items-center gap-2.5">
-              <div className="p-2 rounded-xl bg-emerald-600/20 text-emerald-400 border border-emerald-500/30">
+              <div className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-600/20 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/30">
                 <Flame className="w-5 h-5" />
               </div>
               <div>
                 <h3 id="daily-nutrition-title" className="text-base font-bold text-slate-900 dark:text-white">Consumo Calórico & Macros Diários</h3>
-                <p className="text-xs text-slate-400">
-                  Meta diária de <strong className="text-slate-200">{nutritionPlan.dailyTargetCalories} kcal</strong> calculada
+                <p className="text-xs text-slate-600 dark:text-slate-400">
+                  Meta diária de <strong className="text-slate-900 dark:text-slate-200 tabular-nums">{nutritionPlan.dailyTargetCalories} kcal</strong> calculada
                 </p>
               </div>
             </div>
@@ -188,18 +185,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 soundFx.playClick();
                 onNavigate('nutrition');
               }}
-              className="text-xs font-bold text-emerald-400 hover:text-emerald-300 flex items-center gap-1 group"
+              className="text-xs font-bold text-emerald-700 hover:text-emerald-600 dark:text-emerald-400 dark:hover:text-emerald-300 flex items-center gap-1 group"
             >
               Ver Dieta <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition" />
             </button>
           </div>
 
           {/* Calories Big Progress Card */}
-          <div className="p-4 rounded-2xl bg-white/5 border border-white/5 mb-5 flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="p-4 rounded-2xl bg-slate-50/90 dark:bg-white/5 border border-slate-200 dark:border-white/5 mb-5 flex flex-col sm:flex-row items-center justify-between gap-4">
             <div className="flex items-center gap-4">
               <div className="relative w-16 h-16 flex items-center justify-center">
                 <svg className="w-16 h-16 transform -rotate-90">
-                  <circle cx="32" cy="32" r="26" stroke="rgba(255,255,255,0.08)" strokeWidth="5" fill="transparent" />
+                  <circle cx="32" cy="32" r="26" className="stroke-slate-200 dark:stroke-white/10" strokeWidth="5" fill="transparent" />
                   <circle
                     cx="32"
                     cy="32"
@@ -216,7 +213,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </div>
               <div>
                 <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Total Consumido Hoje</span>
-                <p className="text-2xl font-black text-slate-900 dark:text-white">
+                <p className="text-2xl font-black text-slate-900 dark:text-white tabular-nums">
                   {consumedCalories} <span className="text-xs font-normal text-slate-500 dark:text-slate-400">/ {nutritionPlan.dailyTargetCalories} kcal</span>
                 </p>
                 <p className="text-xs text-emerald-700 dark:text-emerald-400 font-medium">
@@ -226,14 +223,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </div>
 
             {/* Quick meal checklist pill */}
-            <div className="flex items-center gap-1.5 bg-black/30 p-2 rounded-xl border border-white/5">
+            <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-white/5 p-2 rounded-xl border border-slate-200 dark:border-white/10">
               {nutritionPlan.meals.map((m) => (
                 <div
                   key={m.id}
                   className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold transition ${
                     m.isCompleted
-                      ? 'bg-emerald-600 text-white shadow-md'
-                      : 'bg-white/10 text-slate-600 dark:text-slate-400'
+                      ? 'keep-white bg-emerald-600 text-white shadow-sm'
+                      : 'bg-white dark:bg-white/10 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-transparent'
                   }`}
                   title={`${m.name} (${m.timeSchedule}) - ${m.isCompleted ? 'Realizada' : 'Pendente'}`}
                 >
@@ -246,10 +243,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           {/* 3 Macro Bars (Prot / Carb / Gord) */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {/* Protein */}
-            <div className="p-3.5 rounded-2xl bg-blue-950/20 border border-blue-500/20">
+            <div className="p-3.5 rounded-2xl bg-blue-50/70 dark:bg-blue-500/10 border border-blue-200/80 dark:border-blue-500/20">
               <div className="flex items-center justify-between text-xs mb-1.5">
                 <span className="font-bold text-blue-700 dark:text-blue-400">Proteínas (2g/kg)</span>
-                <span className="font-extrabold text-slate-900 dark:text-white">{consumedProtein} / {nutritionPlan.dailyTargetProteinG}g</span>
+                <span className="font-extrabold text-slate-900 dark:text-white tabular-nums">{consumedProtein} / {nutritionPlan.dailyTargetProteinG}g</span>
               </div>
               <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden">
                 <div
@@ -261,10 +258,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </div>
 
             {/* Carbs */}
-            <div className="p-3.5 rounded-2xl bg-amber-950/20 border border-amber-500/20">
+            <div className="p-3.5 rounded-2xl bg-amber-50/70 dark:bg-amber-500/10 border border-amber-200/80 dark:border-amber-500/20">
               <div className="flex items-center justify-between text-xs mb-1.5">
                 <span className="font-bold text-amber-700 dark:text-amber-400">Carboidratos</span>
-                <span className="font-extrabold text-slate-900 dark:text-white">{consumedCarbs} / {nutritionPlan.dailyTargetCarbsG}g</span>
+                <span className="font-extrabold text-slate-900 dark:text-white tabular-nums">{consumedCarbs} / {nutritionPlan.dailyTargetCarbsG}g</span>
               </div>
               <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden">
                 <div
@@ -276,10 +273,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </div>
 
             {/* Fat */}
-            <div className="p-3.5 rounded-2xl bg-rose-950/20 border border-rose-500/20">
+            <div className="p-3.5 rounded-2xl bg-rose-50/70 dark:bg-rose-500/10 border border-rose-200/80 dark:border-rose-500/20">
               <div className="flex items-center justify-between text-xs mb-1.5">
                 <span className="font-bold text-rose-700 dark:text-rose-400">Gorduras Boas</span>
-                <span className="font-extrabold text-slate-900 dark:text-white">{consumedFat} / {nutritionPlan.dailyTargetFatG}g</span>
+                <span className="font-extrabold text-slate-900 dark:text-white tabular-nums">{consumedFat} / {nutritionPlan.dailyTargetFatG}g</span>
               </div>
               <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden">
                 <div

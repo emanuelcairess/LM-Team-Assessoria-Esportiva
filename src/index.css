@@ -4,13 +4,14 @@
 @layer base {
   :root {
     /* Brand Color Identifiers */
-    --color-dashboard: #0D1B2A;
-    --color-profile: #1565C0;
-    --color-nutrition: #2E7D32;
-    --color-workout: #BF360C;
-    --color-supplements: #4A148C;
-    --color-recipes: #00695C;
-    --color-progress: #E65100;
+    --color-dashboard: #38bdf8;
+    --color-profile: #3b82f6;
+    --color-nutrition: #10b981;
+    --color-workout: #f97316;
+    --color-supplements: #a855f7;
+    --color-recipes: #14b8a6;
+    --color-progress: #f59e0b;
+    --color-coach: #6366f1;
 
     /* Typographic Scale in REM */
     --text-2xs: 0.6875rem; /* 11px */
@@ -27,74 +28,75 @@
     --line-height-relaxed: 1.6;
 
     /* Semantic Color Tokens - Dark Theme (Default) */
-    --color-background: #070a13;
-    --color-surface: rgba(18, 24, 38, 0.72);
-    --color-surface-raised: rgba(28, 38, 56, 0.85);
+    --color-background: #0b0f19;
+    --color-surface: rgba(17, 24, 39, 0.88);
+    --color-surface-raised: #161f32;
     --color-text-primary: #f8fafc;
     --color-text-secondary: #cbd5e1;
     --color-text-placeholder: #94a3b8;
-    --color-border: rgba(255, 255, 255, 0.12);
-    --color-action-primary: #ea580c;
+    --color-border: rgba(148, 163, 184, 0.14);
+    --color-action-primary: #2563eb;
     --color-text-on-action: #ffffff;
     --color-success: #10b981;
     --color-warning: #f59e0b;
     --color-danger: #ef4444;
     --color-focus-ring: #3b82f6;
 
-    /* Legacy Token Aliases */
+    /* Surface & Alias Tokens */
     --app-bg: var(--color-background);
-    --app-bg-secondary: #0b1120;
+    --app-bg-secondary: #0f172a;
     --app-surface: var(--color-surface);
-    --app-surface-subtle: rgba(15, 20, 32, 0.55);
+    --app-surface-subtle: rgba(15, 23, 42, 0.65);
     --app-surface-accent: var(--color-surface-raised);
-    --app-dock-bg: rgba(13, 20, 36, 0.98);
-    --app-modal-bg: linear-gradient(135deg, rgba(18, 24, 38, 0.98) 0%, rgba(13, 20, 32, 0.99) 100%);
+    --app-dock-bg: rgba(15, 23, 42, 0.94);
+    --app-modal-bg: #0f172a;
     --app-border: var(--color-border);
-    --app-border-subtle: rgba(255, 255, 255, 0.08);
-    --app-border-strong: rgba(255, 255, 255, 0.22);
+    --app-border-subtle: rgba(148, 163, 184, 0.10);
+    --app-border-strong: rgba(148, 163, 184, 0.24);
     --app-text-primary: var(--color-text-primary);
     --app-text-secondary: var(--color-text-secondary);
     --app-text-muted: var(--color-text-placeholder);
     --app-focus-ring: var(--color-focus-ring);
-    --app-input-bg: rgba(15, 23, 42, 0.85);
-    --app-input-border: rgba(255, 255, 255, 0.18);
-    --app-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+    --app-input-bg: rgba(15, 23, 42, 0.88);
+    --app-input-border: rgba(148, 163, 184, 0.20);
+    --app-shadow: 0 10px 28px -14px rgba(2, 6, 23, 0.65);
   }
 
-  body.light-theme {
-    /* Semantic Color Tokens - Light Theme (WCAG AA Compliant contrast >= 4.5:1) */
-    --color-background: #f8fafc;
+  body.light-theme,
+  .light-theme {
+    /* Semantic Color Tokens - Light Theme (Clean & WCAG AA Compliant) */
+    --color-background: #f4f6f9;
     --color-surface: #ffffff;
-    --color-surface-raised: #f1f5f9;
+    --color-surface-raised: #f8fafc;
     --color-text-primary: #0f172a;
     --color-text-secondary: #334155;
     --color-text-placeholder: #64748b;
-    --color-border: #cbd5e1;
-    --color-action-primary: #c2410c;
+    --color-border: #e2e8f0;
+    --color-action-primary: #2563eb;
     --color-text-on-action: #ffffff;
     --color-success: #15803d;
     --color-warning: #b45309;
     --color-danger: #b91c1c;
     --color-focus-ring: #1d4ed8;
 
-    /* Legacy Token Aliases */
+    /* Surface & Alias Tokens */
     --app-bg: var(--color-background);
     --app-bg-secondary: #f1f5f9;
     --app-surface: var(--color-surface);
     --app-surface-subtle: #f8fafc;
     --app-surface-accent: var(--color-surface-raised);
-    --app-dock-bg: rgba(255, 255, 255, 0.98);
+    --app-dock-bg: rgba(255, 255, 255, 0.96);
     --app-modal-bg: #ffffff;
     --app-border: var(--color-border);
     --app-border-subtle: #e2e8f0;
-    --app-border-strong: #94a3b8;
+    --app-border-strong: #cbd5e1;
     --app-text-primary: var(--color-text-primary);
     --app-text-secondary: var(--color-text-secondary);
     --app-text-muted: var(--color-text-placeholder);
     --app-focus-ring: var(--color-focus-ring);
     --app-input-bg: #ffffff;
-    --app-input-border: #94a3b8;
-    --app-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.08), 0 4px 10px -2px rgba(15, 23, 42, 0.04);
+    --app-input-border: #cbd5e1;
+    --app-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -12px rgba(15, 23, 42, 0.08);
   }
 
   html {
@@ -105,11 +107,25 @@
   body {
     background-color: var(--color-background);
     color: var(--color-text-primary);
-    font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     line-height: var(--line-height-body);
     -webkit-tap-highlight-color: transparent;
     transition: background-color 0.25s ease, color 0.25s ease;
   }
+
+  h1, h2, h3, h4 {
+    font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+    letter-spacing: -0.02em;
+  }
+
+  table {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
 /* =========================================================================
@@ -157,12 +173,12 @@
 }
 
 /* =========================================================================
-   One UI 9.0 Liquid Glass & Token Surfaces
+   Unified Surface System (Clean Dark Glass & Crisp Light Cards)
    ========================================================================= */
 .liquid-glass {
   background: var(--app-surface);
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   border: 1px solid var(--app-border);
   box-shadow: var(--app-shadow);
   color: var(--app-text-primary);
@@ -170,143 +186,156 @@
 
 .liquid-glass-subtle {
   background: var(--app-surface-subtle);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   border: 1px solid var(--app-border-subtle);
 }
 
 .liquid-glass-accent {
   background: var(--app-surface-accent);
-  backdrop-filter: blur(24px) saturate(200%);
-  -webkit-backdrop-filter: blur(24px) saturate(200%);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   border: 1px solid var(--app-border-strong);
 }
 
 .liquid-dock {
   background: var(--app-dock-bg);
-  backdrop-filter: blur(28px) saturate(210%);
-  -webkit-backdrop-filter: blur(28px) saturate(210%);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
   border: 1px solid var(--app-border);
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 14px 36px -12px rgba(2, 6, 23, 0.35);
 }
 
 .glass-pill {
-  background: rgba(255, 255, 255, 0.06);
-  backdrop-filter: blur(12px);
+  background: rgba(148, 163, 184, 0.08);
+  backdrop-filter: blur(10px);
   border: 1px solid var(--app-border-subtle);
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 }
 .light-theme .glass-pill {
-  background: rgba(15, 23, 42, 0.04);
-  border-color: #cbd5e1;
+  background: rgba(15, 23, 42, 0.03);
+  border-color: #e2e8f0;
 }
 .glass-pill:hover {
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(148, 163, 184, 0.16);
 }
 .light-theme .glass-pill:hover {
-  background: rgba(15, 23, 42, 0.08);
+  background: rgba(15, 23, 42, 0.06);
 }
 
-/* Modal Liquid Surface */
+/* Modal Surface */
 .modal-liquid-glass {
   background: var(--app-modal-bg);
-  backdrop-filter: blur(32px) saturate(190%);
-  -webkit-backdrop-filter: blur(32px) saturate(190%);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
   border: 1px solid var(--app-border);
+  box-shadow: var(--app-shadow);
   color: var(--app-text-primary);
 }
 
-/* Module Hero Card Surfaces - Dark Mode */
-.hero-dashboard {
-  background: linear-gradient(135deg, rgba(13, 27, 42, 0.85) 0%, rgba(15, 23, 42, 0.75) 100%);
-  border: 1px solid rgba(59, 130, 246, 0.25);
+/* Attenuate Decorative Blobs for Visual Calm */
+.blur-3xl {
+  opacity: 0.35;
+}
+.light-theme .blur-3xl {
+  opacity: 0.08 !important;
 }
 
-.hero-profile {
-  background: linear-gradient(135deg, rgba(21, 101, 192, 0.35) 0%, rgba(13, 27, 42, 0.85) 100%);
-  border: 1px solid rgba(59, 130, 246, 0.35);
+/* Light Mode Shadow Restrain (Remove Heavy Dark/Neon Glows) */
+.light-theme .shadow-2xl {
+  box-shadow: 0 12px 30px -14px rgba(15, 23, 42, 0.12), 0 4px 10px -4px rgba(15, 23, 42, 0.05) !important;
+}
+.light-theme .shadow-xl {
+  box-shadow: 0 8px 22px -12px rgba(15, 23, 42, 0.10), 0 2px 6px -2px rgba(15, 23, 42, 0.04) !important;
+}
+.light-theme .shadow-lg {
+  box-shadow: 0 4px 14px -6px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.04) !important;
 }
 
-.hero-nutrition {
-  background: linear-gradient(135deg, rgba(46, 125, 50, 0.35) 0%, rgba(13, 27, 42, 0.85) 100%);
-  border: 1px solid rgba(16, 185, 129, 0.35);
-}
-
-.hero-workout {
-  background: linear-gradient(135deg, rgba(191, 54, 12, 0.4) 0%, rgba(13, 27, 42, 0.9) 100%);
-  border: 1px solid rgba(249, 115, 22, 0.35);
-}
-
-.hero-supplements {
-  background: linear-gradient(135deg, rgba(74, 20, 140, 0.4) 0%, rgba(13, 27, 42, 0.85) 100%);
-  border: 1px solid rgba(168, 85, 247, 0.35);
-}
-
-.hero-recipes {
-  background: linear-gradient(135deg, rgba(0, 105, 92, 0.4) 0%, rgba(13, 27, 42, 0.85) 100%);
-  border: 1px solid rgba(20, 184, 166, 0.35);
-}
-
-.hero-progress {
-  background: linear-gradient(135deg, rgba(230, 81, 0, 0.4) 0%, rgba(13, 27, 42, 0.85) 100%);
-  border: 1px solid rgba(245, 158, 11, 0.35);
-}
-
+/* =========================================================================
+   Unified Module Hero Surfaces - Dark Mode (Calm Surface + Accent Top Line)
+   ========================================================================= */
+.hero-dashboard,
+.hero-profile,
+.hero-nutrition,
+.hero-workout,
+.hero-supplements,
+.hero-recipes,
+.hero-progress,
 .hero-coach {
-  background: linear-gradient(135deg, rgba(49, 46, 129, 0.5) 0%, rgba(13, 27, 42, 0.85) 100%);
-  border: 1px solid rgba(99, 102, 241, 0.35);
+  background: linear-gradient(180deg, rgba(22, 31, 50, 0.95) 0%, rgba(15, 23, 42, 0.92) 100%);
+  border: 1px solid rgba(148, 163, 184, 0.16);
 }
 
-/* Light Theme Hero Cards */
-.light-theme .hero-dashboard {
-  background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%) !important;
-  border: 1px solid #bae6fd !important;
-  color: #0f172a !important;
+.hero-dashboard {
+  box-shadow: inset 0 2px 0 var(--color-dashboard), var(--app-shadow);
+}
+.hero-profile {
+  box-shadow: inset 0 2px 0 var(--color-profile), var(--app-shadow);
+}
+.hero-nutrition {
+  box-shadow: inset 0 2px 0 var(--color-nutrition), var(--app-shadow);
+}
+.hero-workout {
+  box-shadow: inset 0 2px 0 var(--color-workout), var(--app-shadow);
+}
+.hero-supplements {
+  box-shadow: inset 0 2px 0 var(--color-supplements), var(--app-shadow);
+}
+.hero-recipes {
+  box-shadow: inset 0 2px 0 var(--color-recipes), var(--app-shadow);
+}
+.hero-progress {
+  box-shadow: inset 0 2px 0 var(--color-progress), var(--app-shadow);
+}
+.hero-coach {
+  box-shadow: inset 0 2px 0 var(--color-coach), var(--app-shadow);
 }
 
-.light-theme .hero-profile {
-  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%) !important;
-  border: 1px solid #bfdbfe !important;
-  color: #0f172a !important;
-}
-
-.light-theme .hero-nutrition {
-  background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%) !important;
-  border: 1px solid #bbf7d0 !important;
-  color: #0f172a !important;
-}
-
-.light-theme .hero-workout {
-  background: linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%) !important;
-  border: 1px solid #fed7aa !important;
-  color: #0f172a !important;
-}
-
-.light-theme .hero-supplements {
-  background: linear-gradient(135deg, #faf5ff 0%, #f3e8ff 100%) !important;
-  border: 1px solid #e9d5ff !important;
-  color: #0f172a !important;
-}
-
-.light-theme .hero-recipes {
-  background: linear-gradient(135deg, #f0fdfa 0%, #ccfbf1 100%) !important;
-  border: 1px solid #99f6e4 !important;
-  color: #0f172a !important;
-}
-
-.light-theme .hero-progress {
-  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%) !important;
-  border: 1px solid #fde68a !important;
-  color: #0f172a !important;
-}
-
+/* =========================================================================
+   Unified Module Hero Surfaces - Light Mode (Clean White + Accent Top Line)
+   ========================================================================= */
+.light-theme .hero-dashboard,
+.light-theme .hero-profile,
+.light-theme .hero-nutrition,
+.light-theme .hero-workout,
+.light-theme .hero-supplements,
+.light-theme .hero-recipes,
+.light-theme .hero-progress,
 .light-theme .hero-coach {
-  background: linear-gradient(135deg, #eef2ff 0%, #e0e7ff 100%) !important;
-  border: 1px solid #c7d2fe !important;
+  background: #ffffff !important;
+  border: 1px solid #e2e8f0 !important;
   color: #0f172a !important;
 }
 
-/* Light Theme High Contrast Typography (WCAG AA 4.5:1+) */
+.light-theme .hero-dashboard {
+  box-shadow: inset 0 3px 0 #0284c7, var(--app-shadow) !important;
+}
+.light-theme .hero-profile {
+  box-shadow: inset 0 3px 0 #2563eb, var(--app-shadow) !important;
+}
+.light-theme .hero-nutrition {
+  box-shadow: inset 0 3px 0 #16a34a, var(--app-shadow) !important;
+}
+.light-theme .hero-workout {
+  box-shadow: inset 0 3px 0 #ea580c, var(--app-shadow) !important;
+}
+.light-theme .hero-supplements {
+  box-shadow: inset 0 3px 0 #9333ea, var(--app-shadow) !important;
+}
+.light-theme .hero-recipes {
+  box-shadow: inset 0 3px 0 #0d9488, var(--app-shadow) !important;
+}
+.light-theme .hero-progress {
+  box-shadow: inset 0 3px 0 #d97706, var(--app-shadow) !important;
+}
+.light-theme .hero-coach {
+  box-shadow: inset 0 3px 0 #4f46e5, var(--app-shadow) !important;
+}
+
+/* =========================================================================
+   Light Theme High Contrast Typography (WCAG AA 4.5:1+)
+   ========================================================================= */
 .light-theme .text-slate-900,
 .light-theme .text-slate-800,
 .light-theme .text-slate-700 {
@@ -337,25 +366,7 @@
   color: #0f172a !important;
 }
 
-.light-theme button h1,
-.light-theme button h2,
-.light-theme button h3,
-.light-theme button h4,
-.light-theme button strong,
-.light-theme .keep-white h1,
-.light-theme .keep-white h2,
-.light-theme .keep-white h3,
-.light-theme .keep-white h4,
-.light-theme .keep-white strong,
-.light-theme [data-keep-white="true"] h1,
-.light-theme [data-keep-white="true"] h2,
-.light-theme [data-keep-white="true"] h3,
-.light-theme [data-keep-white="true"] h4,
-.light-theme [data-keep-white="true"] strong {
-  color: #ffffff !important;
-}
-
-/* Light Theme Accent Text Color Contrast Enhancements (WCAG AA compliant >= 4.5:1 on light surfaces) */
+/* Light Theme Accent Text Color Contrast Enhancements */
 .light-theme .text-emerald-400 { color: #15803d !important; }
 .light-theme .text-emerald-300 { color: #166534 !important; }
 .light-theme .text-emerald-200 { color: #14532d !important; }
@@ -390,118 +401,113 @@
 .light-theme .text-sky-400 { color: #0284c7 !important; }
 .light-theme .text-sky-300 { color: #0369a1 !important; }
 
-/* Text White on Light Surfaces: default to dark text */
+/* Text White on Light Surfaces: default to dark slate unless inside solid CTA or photo overlay */
 .light-theme .text-white {
   color: #0f172a !important;
 }
 
-/* Keep White Text on Primary Buttons, Vibrant Badges, Gradients and Image Overlays */
-.light-theme .keep-white,
-.light-theme .keep-white *,
-.light-theme [data-keep-white="true"],
-.light-theme [data-keep-white="true"] *,
-.light-theme button[class*="bg-blue-600"],
-.light-theme button[class*="bg-blue-600"] *,
-.light-theme button[class*="bg-blue-700"],
-.light-theme button[class*="bg-blue-700"] *,
-.light-theme button[class*="bg-orange-600"],
-.light-theme button[class*="bg-orange-600"] *,
-.light-theme button[class*="bg-orange-500"],
-.light-theme button[class*="bg-orange-500"] *,
-.light-theme button[class*="bg-emerald-600"],
-.light-theme button[class*="bg-emerald-600"] *,
-.light-theme button[class*="bg-teal-600"],
-.light-theme button[class*="bg-teal-600"] *,
-.light-theme button[class*="bg-purple-600"],
-.light-theme button[class*="bg-purple-600"] *,
-.light-theme button[class*="bg-indigo-600"],
-.light-theme button[class*="bg-indigo-600"] *,
-.light-theme button[class*="bg-rose-600"],
-.light-theme button[class*="bg-rose-600"] *,
-.light-theme button[class*="from-orange-"],
-.light-theme button[class*="from-orange-"] *,
-.light-theme button[class*="from-blue-"],
-.light-theme button[class*="from-blue-"] *,
-.light-theme button[class*="from-purple-"],
-.light-theme button[class*="from-purple-"] *,
-.light-theme button[class*="from-indigo-"],
-.light-theme button[class*="from-indigo-"] *,
-.light-theme button[class*="from-emerald-"],
-.light-theme button[class*="from-emerald-"] *,
-.light-theme button[class*="from-teal-"],
-.light-theme button[class*="from-teal-"] *,
-.light-theme button[class*="bg-gradient-to-"],
-.light-theme button[class*="bg-gradient-to-"] *,
-.light-theme a[class*="bg-gradient-to-"],
-.light-theme a[class*="bg-gradient-to-"] *,
-.light-theme span[class*="bg-blue-600"],
-.light-theme span[class*="bg-purple-600"],
-.light-theme span[class*="bg-orange-600"],
-.light-theme span[class*="bg-emerald-600"],
-.light-theme span[class*="bg-rose-600"],
-.light-theme span[class*="bg-indigo-600"],
-.light-theme span[class*="bg-teal-600"],
-.light-theme [data-photo-overlay="true"] .text-white,
-.light-theme .photo-overlay .text-white {
-  color: #ffffff !important;
+/* =========================================================================
+   Light Theme Surface & Modal Backdrop Corrections
+   ========================================================================= */
+
+/* Preserve darkened modal overlays in Light Mode instead of whitewash */
+.light-theme .fixed.inset-0[class*="bg-slate-950"],
+.light-theme .fixed.inset-0[class*="bg-slate-900"],
+.light-theme .fixed.inset-0[class*="bg-black"] {
+  background-color: rgba(15, 23, 42, 0.48) !important;
+  border-color: transparent !important;
 }
 
-.light-theme [class*="bg-black/"] .text-slate-200,
-.light-theme [class*="bg-black/"] .text-slate-300,
-.light-theme [class*="from-black"] .text-slate-200,
-.light-theme [class*="from-black"] .text-slate-300,
-.light-theme [data-photo-overlay="true"] .text-slate-200,
-.light-theme [data-photo-overlay="true"] .text-slate-300 {
-  color: #f1f5f9 !important;
-}
-
-.light-theme [class*="bg-black/"] .text-slate-400,
-.light-theme [class*="from-black"] .text-slate-400,
-.light-theme [data-photo-overlay="true"] .text-slate-400 {
-  color: #cbd5e1 !important;
-}
-
-.light-theme [class*="bg-black/"] .text-emerald-300,
-.light-theme [class*="bg-black/"] .text-emerald-400,
-.light-theme [class*="from-black"] .text-emerald-300,
-.light-theme [class*="from-black"] .text-emerald-400,
-.light-theme [data-photo-overlay="true"] .text-emerald-300,
-.light-theme [data-photo-overlay="true"] .text-emerald-400 {
-  color: #34d399 !important;
-}
-
-/* Light Theme Modals, Dropdowns & Elevated Panels */
-.light-theme [class*="bg-slate-900"],
-.light-theme [class*="bg-slate-950"],
-.light-theme [class*="bg-slate-800"] {
+/* Elevated dark slate surfaces -> clean white cards in Light Mode */
+.light-theme [class*="bg-slate-900"]:not(.fixed):not([data-photo-overlay="true"]):not(.photo-overlay):not(.keep-white):not([data-keep-white="true"]),
+.light-theme [class*="bg-slate-950"]:not(.fixed):not([data-photo-overlay="true"]):not(.photo-overlay):not(.keep-white):not([data-keep-white="true"]),
+.light-theme [class*="bg-slate-800"]:not(.fixed):not([data-photo-overlay="true"]):not(.photo-overlay):not(.keep-white):not([data-keep-white="true"]) {
   background-color: #ffffff !important;
   color: #0f172a !important;
-  border-color: #cbd5e1 !important;
+  border-color: #e2e8f0 !important;
 }
 
-/* Light Theme Sub-containers, Metric Tiles & Inactive Pills (Liquid Glass One UI 9.0) */
+/* Sub-containers with bg-black/* -> soft slate surface in Light Mode */
+.light-theme [class*="bg-black/"]:not(.fixed):not([data-photo-overlay="true"]):not(.photo-overlay):not([data-photo-overlay="true"] *):not(.photo-overlay *) {
+  background-color: #f8fafc !important;
+  border-color: #e2e8f0 !important;
+  color: #0f172a !important;
+}
+
+/* Sub-containers with bg-white/5 or bg-white/10 -> subtle slate surface in Light Mode */
 .light-theme .bg-white\/5,
 .light-theme .bg-white\/10 {
-  background-color: rgba(15, 23, 42, 0.04) !important;
-  border-color: #cbd5e1 !important;
+  background-color: rgba(15, 23, 42, 0.035) !important;
+  border-color: #e2e8f0 !important;
 }
 .light-theme .hover\:bg-white\/5:hover,
 .light-theme .hover\:bg-white\/10:hover,
 .light-theme .hover\:bg-white\/15:hover {
-  background-color: rgba(15, 23, 42, 0.08) !important;
+  background-color: rgba(15, 23, 42, 0.07) !important;
 }
 
 /* Frosted tiles inside Hero cards */
 .light-theme [class*="hero-"] .bg-black\/20,
 .light-theme [class*="hero-"] .bg-black\/30,
 .light-theme [class*="hero-"] .bg-black\/40 {
-  background-color: rgba(255, 255, 255, 0.75) !important;
-  border-color: rgba(15, 23, 42, 0.08) !important;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04) !important;
-  backdrop-filter: blur(12px) !important;
+  background-color: #f8fafc !important;
+  border-color: #e2e8f0 !important;
+  box-shadow: none !important;
 }
 
-/* Light Theme Dark Gradients turned into Soft Pastels */
+/* Light Theme Dark Accent Boxes (bg-*-950/*) -> Soft Tinted Light Surfaces */
+.light-theme [class*="bg-blue-950"] {
+  background-color: #eff6ff !important;
+  border-color: #bfdbfe !important;
+  color: #0f172a !important;
+}
+.light-theme [class*="bg-cyan-950"] {
+  background-color: #ecfeff !important;
+  border-color: #a5f3fc !important;
+  color: #0f172a !important;
+}
+.light-theme [class*="bg-emerald-950"] {
+  background-color: #f0fdf4 !important;
+  border-color: #bbf7d0 !important;
+  color: #0f172a !important;
+}
+.light-theme [class*="bg-teal-950"] {
+  background-color: #f0fdfa !important;
+  border-color: #99f6e4 !important;
+  color: #0f172a !important;
+}
+.light-theme [class*="bg-amber-950"] {
+  background-color: #fffbeb !important;
+  border-color: #fde68a !important;
+  color: #0f172a !important;
+}
+.light-theme [class*="bg-orange-950"] {
+  background-color: #fff7ed !important;
+  border-color: #fed7aa !important;
+  color: #0f172a !important;
+}
+.light-theme [class*="bg-rose-950"] {
+  background-color: #fff1f2 !important;
+  border-color: #fecdd3 !important;
+  color: #0f172a !important;
+}
+.light-theme [class*="bg-indigo-950"] {
+  background-color: #eef2ff !important;
+  border-color: #c7d2fe !important;
+  color: #0f172a !important;
+}
+.light-theme [class*="bg-violet-950"] {
+  background-color: #f5f3ff !important;
+  border-color: #ddd6fe !important;
+  color: #0f172a !important;
+}
+.light-theme [class*="bg-purple-950"] {
+  background-color: #faf5ff !important;
+  border-color: #e9d5ff !important;
+  color: #0f172a !important;
+}
+
+/* Light Theme Dark Gradients -> Clean Pastel / Neutral Card Surfaces */
 .light-theme [class*="from-orange-950"] {
   background: linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%) !important;
   border-color: #fed7aa !important;
@@ -522,9 +528,134 @@
   border-color: #bbf7d0 !important;
   color: #0f172a !important;
 }
-.light-theme [class*="bg-emerald-950"] {
-  background-color: #f0fdf4 !important;
-  border-color: #86efac !important;
+.light-theme [class*="from-cyan-950"] {
+  background: linear-gradient(135deg, #ecfeff 0%, #cffafe 100%) !important;
+  border-color: #a5f3fc !important;
+  color: #0f172a !important;
+}
+.light-theme [class*="from-indigo-950"] {
+  background: linear-gradient(135deg, #eef2ff 0%, #e0e7ff 100%) !important;
+  border-color: #c7d2fe !important;
+  color: #0f172a !important;
+}
+.light-theme [class*="from-violet-950"] {
+  background: linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%) !important;
+  border-color: #ddd6fe !important;
+  color: #0f172a !important;
+}
+.light-theme [class*="from-purple-950"] {
+  background: linear-gradient(135deg, #faf5ff 0%, #f3e8ff 100%) !important;
+  border-color: #e9d5ff !important;
+  color: #0f172a !important;
+}
+.light-theme [class*="from-slate-900"],
+.light-theme [class*="from-slate-950"] {
+  background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%) !important;
+  border-color: #e2e8f0 !important;
+  color: #0f172a !important;
+}
+
+/* =========================================================================
+   Keep Crisp White Text on Solid Primary Controls, Gradients & Photo Overlays
+   ========================================================================= */
+.light-theme .keep-white,
+.light-theme .keep-white *,
+.light-theme [data-keep-white="true"],
+.light-theme [data-keep-white="true"] *,
+.light-theme button[class*="bg-blue-600"],
+.light-theme button[class*="bg-blue-600"] *,
+.light-theme button[class*="bg-blue-700"],
+.light-theme button[class*="bg-blue-700"] *,
+.light-theme button[class*="bg-orange-600"],
+.light-theme button[class*="bg-orange-600"] *,
+.light-theme button[class*="bg-orange-500"],
+.light-theme button[class*="bg-orange-500"] *,
+.light-theme button[class*="bg-emerald-600"],
+.light-theme button[class*="bg-emerald-600"] *,
+.light-theme button[class*="bg-teal-600"],
+.light-theme button[class*="bg-teal-600"] *,
+.light-theme button[class*="bg-purple-600"],
+.light-theme button[class*="bg-purple-600"] *,
+.light-theme button[class*="bg-indigo-600"],
+.light-theme button[class*="bg-indigo-600"] *,
+.light-theme button[class*="bg-violet-600"],
+.light-theme button[class*="bg-violet-600"] *,
+.light-theme button[class*="bg-rose-600"],
+.light-theme button[class*="bg-rose-600"] *,
+.light-theme button[class*="bg-cyan-600"],
+.light-theme button[class*="bg-cyan-600"] *,
+.light-theme button[class*="bg-amber-600"],
+.light-theme button[class*="bg-amber-600"] *,
+.light-theme a[class*="bg-emerald-600"],
+.light-theme a[class*="bg-emerald-600"] *,
+.light-theme a[class*="bg-blue-600"],
+.light-theme a[class*="bg-blue-600"] *,
+.light-theme a[class*="bg-violet-600"],
+.light-theme a[class*="bg-violet-600"] *,
+.light-theme a[class*="bg-indigo-600"],
+.light-theme a[class*="bg-indigo-600"] *,
+.light-theme button[class*="bg-gradient-to-"],
+.light-theme button[class*="bg-gradient-to-"] *,
+.light-theme a[class*="bg-gradient-to-"],
+.light-theme a[class*="bg-gradient-to-"] *,
+.light-theme span[class*="bg-blue-600"],
+.light-theme span[class*="bg-purple-600"],
+.light-theme span[class*="bg-orange-600"],
+.light-theme span[class*="bg-emerald-600"],
+.light-theme span[class*="bg-rose-600"],
+.light-theme span[class*="bg-indigo-600"],
+.light-theme span[class*="bg-teal-600"],
+.light-theme span[class*="bg-violet-600"],
+.light-theme span[class*="bg-gradient-to-"],
+.light-theme span[class*="bg-gradient-to-"] *,
+.light-theme [data-photo-overlay="true"] .text-white,
+.light-theme .photo-overlay .text-white,
+.light-theme [data-photo-overlay="true"] h4,
+.light-theme .photo-overlay h4 {
+  color: #ffffff !important;
+}
+
+.light-theme [data-photo-overlay="true"] .text-slate-100,
+.light-theme [data-photo-overlay="true"] .text-slate-200,
+.light-theme [data-photo-overlay="true"] .text-slate-300,
+.light-theme .photo-overlay .text-slate-100,
+.light-theme .photo-overlay .text-slate-200,
+.light-theme .photo-overlay .text-slate-300 {
+  color: #f1f5f9 !important;
+}
+
+.light-theme [data-photo-overlay="true"] .text-slate-400,
+.light-theme .photo-overlay .text-slate-400 {
+  color: #cbd5e1 !important;
+}
+
+.light-theme [data-photo-overlay="true"] .text-emerald-300,
+.light-theme [data-photo-overlay="true"] .text-emerald-400,
+.light-theme .photo-overlay .text-emerald-300,
+.light-theme .photo-overlay .text-emerald-400 {
+  color: #34d399 !important;
+}
+
+.light-theme [data-photo-overlay="true"] .text-teal-300,
+.light-theme [data-photo-overlay="true"] .text-teal-400,
+.light-theme .photo-overlay .text-teal-300,
+.light-theme .photo-overlay .text-teal-400 {
+  color: #5eead4 !important;
+}
+
+.light-theme [data-photo-overlay="true"] .text-blue-300,
+.light-theme [data-photo-overlay="true"] .text-blue-400 {
+  color: #93c5fd !important;
+}
+
+.light-theme [data-photo-overlay="true"] .text-amber-300,
+.light-theme [data-photo-overlay="true"] .text-amber-400 {
+  color: #fcd34d !important;
+}
+
+.light-theme [data-photo-overlay="true"] .text-rose-300,
+.light-theme [data-photo-overlay="true"] .text-rose-400 {
+  color: #fda4af !important;
 }
 
 /* Light Theme Subtle Border Lines & Table Dividers */
@@ -532,7 +663,7 @@
 .light-theme .border-white\/10,
 .light-theme .border-white\/15,
 .light-theme .border-white\/20 {
-  border-color: #cbd5e1 !important;
+  border-color: #e2e8f0 !important;
 }
 .light-theme [class*="divide-white"] > :not([hidden]) ~ :not([hidden]) {
   border-color: #e2e8f0 !important;
@@ -549,14 +680,14 @@
   background-color: var(--app-input-bg) !important;
   color: var(--app-text-primary) !important;
   border: 1px solid var(--app-input-border) !important;
-  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.04);
+  box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.04);
 }
 
 .light-theme input:focus,
 .light-theme textarea:focus,
 .light-theme select:focus {
   border-color: var(--app-focus-ring) !important;
-  outline: 2px solid rgba(37, 99, 235, 0.3) !important;
+  outline: 2px solid rgba(37, 99, 235, 0.25) !important;
 }
 
 .light-theme input::placeholder,
@@ -588,10 +719,10 @@
 }
 
 .light-theme ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.5);
+  background: rgba(148, 163, 184, 0.45);
 }
 .light-theme ::-webkit-scrollbar-thumb:hover {
-  background: rgba(100, 116, 139, 0.8);
+  background: rgba(100, 116, 139, 0.75);
 }
 
 /* Zoom 200% & Responsive Overflow Protection */

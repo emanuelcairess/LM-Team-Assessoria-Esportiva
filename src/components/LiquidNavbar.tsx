@@ -241,7 +241,11 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
 
             {/* Context Badge if active inside More */}
             {isCurrentInMore && (
-              <span className="absolute -top-1 -right-0.5 w-2 h-2 rounded-full bg-indigo-500 ring-2 ring-slate-950" />
+              <span
+                className={`absolute -top-1 -right-0.5 w-2 h-2 rounded-full bg-indigo-500 ring-2 ${
+                  isLight ? 'ring-white' : 'ring-[#111827]'
+                }`}
+              />
             )}
           </button>
         </motion.div>
@@ -251,7 +255,7 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
       <AnimatePresence>
         {isMoreOpen && (
           <div
-            className="lg:hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex flex-col justify-end"
+            className="lg:hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex flex-col justify-end"
             role="presentation"
             onClick={() => setIsMoreOpen(false)}
           >
@@ -288,7 +292,11 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
                     type="button"
                     onClick={() => setIsMoreOpen(false)}
                     aria-label="Fechar menu mais opções"
-                    className="p-2 rounded-full hover:bg-white/10 text-slate-400 hover:text-white"
+                    className={`p-2 rounded-full transition ${
+                      isLight
+                        ? 'hover:bg-slate-100 text-slate-500 hover:text-slate-900'
+                        : 'hover:bg-white/10 text-slate-400 hover:text-white'
+                    }`}
                   >
                     <X className="w-5 h-5" />
                   </button>
@@ -297,7 +305,7 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
 
               {/* Explicit Access to Modules in "Mais" */}
               <div className="space-y-2">
-                <span className={`text-[10px] font-black uppercase tracking-wider ${
+                <span className={`text-[10px] font-bold uppercase tracking-wider ${
                   isLight ? 'text-slate-500' : 'text-slate-400'
                 }`}>
                   Módulos Adicionais
@@ -333,8 +341,8 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
                           <div
                             className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border"
                             style={{
-                              backgroundColor: `${accent}20`,
-                              borderColor: `${accent}40`,
+                              backgroundColor: `${accent}18`,
+                              borderColor: `${accent}35`,
                               color: accent
                             }}
                           >
@@ -349,11 +357,11 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
                         </div>
 
                         {isActive ? (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/20 text-indigo-400 border border-indigo-500/40 flex items-center gap-1">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 flex items-center gap-1">
                             <Check className="w-3 h-3" /> Ativo
                           </span>
                         ) : (
-                          <ChevronRight className="w-4 h-4 text-slate-500" />
+                          <ChevronRight className="w-4 h-4 text-slate-400" />
                         )}
                       </button>
                     );
@@ -362,8 +370,8 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
               </div>
 
               {/* Tools & Preferences Section */}
-              <div className="space-y-2 pt-2 border-t border-white/10">
-                <span className={`text-[10px] font-black uppercase tracking-wider ${
+              <div className={`space-y-2 pt-3 border-t ${isLight ? 'border-slate-200' : 'border-white/10'}`}>
+                <span className={`text-[10px] font-bold uppercase tracking-wider ${
                   isLight ? 'text-slate-500' : 'text-slate-400'
                 }`}>
                   Preferências & Ferramentas
@@ -388,11 +396,11 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
                         {theme === 'dark' ? (
                           <Sun className="w-4 h-4 text-amber-400" />
                         ) : (
-                          <Moon className="w-4 h-4 text-blue-500" />
+                          <Moon className="w-4 h-4 text-blue-600" />
                         )}
                         <span className="text-xs font-semibold">Tema Visual</span>
                       </div>
-                      <span className="text-xs font-bold text-slate-400">
+                      <span className={`text-xs font-bold ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
                         {theme === 'dark' ? 'Modo Escuro' : 'Modo Claro'}
                       </span>
                     </button>
@@ -414,10 +422,10 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
                       }`}
                     >
                       <div className="flex items-center gap-2.5">
-                        <FileText className="w-4 h-4 text-blue-400" />
+                        <FileText className="w-4 h-4 text-blue-500" />
                         <span className="text-xs font-semibold">Laudo Físico</span>
                       </div>
-                      <span className="text-xs font-bold text-blue-400">Gerar PDF</span>
+                      <span className={`text-xs font-bold ${isLight ? 'text-blue-700' : 'text-blue-400'}`}>Gerar PDF</span>
                     </button>
                   )}
 
@@ -433,13 +441,13 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
                   >
                     <div className="flex items-center gap-2.5">
                       {uiSounds ? (
-                        <Volume2 className="w-4 h-4 text-emerald-400" />
+                        <Volume2 className="w-4 h-4 text-emerald-500" />
                       ) : (
                         <VolumeX className="w-4 h-4 text-slate-400" />
                       )}
                       <span className="text-xs font-semibold">Sons de Interface</span>
                     </div>
-                    <span className={`text-xs font-bold ${uiSounds ? 'text-emerald-400' : 'text-slate-400'}`}>
+                    <span className={`text-xs font-bold ${uiSounds ? (isLight ? 'text-emerald-700' : 'text-emerald-400') : 'text-slate-500'}`}>
                       {uiSounds ? 'Ligado' : 'Desligado'}
                     </span>
                   </button>
@@ -456,13 +464,13 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
                   >
                     <div className="flex items-center gap-2.5">
                       {alarmSound ? (
-                        <Bell className="w-4 h-4 text-amber-400" />
+                        <Bell className="w-4 h-4 text-amber-500" />
                       ) : (
                         <BellOff className="w-4 h-4 text-slate-400" />
                       )}
                       <span className="text-xs font-semibold">Alarme de Descanso</span>
                     </div>
-                    <span className={`text-xs font-bold ${alarmSound ? 'text-amber-400' : 'text-slate-400'}`}>
+                    <span className={`text-xs font-bold ${alarmSound ? (isLight ? 'text-amber-700' : 'text-amber-400') : 'text-slate-500'}`}>
                       {alarmSound ? 'Ativo' : 'Silencioso'}
                     </span>
                   </button>

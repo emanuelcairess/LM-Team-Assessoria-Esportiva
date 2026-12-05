@@ -145,7 +145,7 @@ export const RecipesView: React.FC<RecipesViewProps> = ({ recipes }) => {
           >
             <div>
               {/* Recipe Image with overlay badge */}
-              <div className="relative h-44 w-full overflow-hidden bg-slate-950">
+              <div data-photo-overlay="true" className="relative h-44 w-full overflow-hidden bg-slate-950">
                 <RecipeImage
                   src={recipe.image}
                   alt={recipe.title}
@@ -233,7 +233,7 @@ export const RecipesView: React.FC<RecipesViewProps> = ({ recipes }) => {
               {/* Scrollable Content */}
               <div className="flex-1 overflow-y-auto py-4 space-y-5 pr-1">
                 {/* Image + Macros Banner */}
-                <div className="relative h-52 rounded-2xl overflow-hidden bg-slate-950">
+                <div data-photo-overlay="true" className="relative h-52 rounded-2xl overflow-hidden bg-slate-950">
                   <RecipeImage
                     src={activeRecipe.image}
                     alt={activeRecipe.title}

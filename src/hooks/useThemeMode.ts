@@ -19,13 +19,19 @@ export function useThemeMode() {
         document.body.classList.add('dark');
         document.documentElement.classList.remove('light-theme', 'light');
         document.documentElement.classList.add('dark');
+        document.documentElement.style.colorScheme = 'dark';
         localStorage.setItem('lm_team_theme', 'dark');
       } else {
         document.body.classList.remove('dark');
         document.body.classList.add('light-theme', 'light');
         document.documentElement.classList.remove('dark');
         document.documentElement.classList.add('light-theme', 'light');
+        document.documentElement.style.colorScheme = 'light';
         localStorage.setItem('lm_team_theme', 'light');
+      }
+      const themeMeta = document.querySelector('meta[name="theme-color"]');
+      if (themeMeta) {
+        themeMeta.setAttribute('content', isDarkTheme ? '#0b0f19' : '#f4f6f9');
       }
     } catch {}
   }, [isDarkTheme]);

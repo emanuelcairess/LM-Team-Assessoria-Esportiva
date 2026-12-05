@@ -1340,7 +1340,7 @@ export default function App() {
   // If not authenticated, display the Student Login screen
   if (!isAuthenticated) {
     return (
-      <div className={`min-h-screen ${theme === 'light' ? 'light-theme bg-[#f1f5f9] text-slate-900' : 'dark bg-[#070a13] text-slate-100'} selection:bg-cyan-500 selection:text-white flex flex-col justify-center transition-colors duration-300`}>
+      <div className={`min-h-screen ${theme === 'light' ? 'light-theme bg-[#f4f6f9] text-slate-900' : 'dark bg-[#0b0f19] text-slate-100'} selection:bg-blue-600 selection:text-white flex flex-col justify-center transition-colors duration-300`}>
         <React.Suspense fallback={<ViewSuspenseFallback />}>
           <LoginView
             athletesList={athletesList}
@@ -1374,36 +1374,13 @@ export default function App() {
         </React.Suspense>
 
         {/* Global Toast Notification */}
-        <AnimatePresence>
-          {activeToast && (
-            <motion.div
-              initial={{ opacity: 0, y: -20, scale: 0.95 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -20, scale: 0.95 }}
-              className="fixed top-5 right-5 z-50 max-w-sm rounded-2xl liquid-glass border border-cyan-500/40 p-4 shadow-2xl bg-slate-900/90 flex items-start gap-3"
-            >
-              <div className="w-8 h-8 rounded-xl bg-cyan-500/20 text-cyan-400 flex items-center justify-center shrink-0">
-                <Sparkles className="w-4 h-4" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <h4 className="text-xs font-bold text-white">{activeToast.title}</h4>
-                <p className="text-[11px] text-slate-300 mt-0.5 leading-tight">{activeToast.message}</p>
-              </div>
-              <button
-                onClick={() => setActiveToast(null)}
-                className="text-slate-400 hover:text-white transition p-0.5"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </motion.div>
-          )}
-        </AnimatePresence>
+        <ToastNotification toast={activeToast} onDismiss={() => setActiveToast(null)} />
       </div>
     );
   }
 
   return (
-    <div className={`min-h-screen ${theme === 'light' ? 'light-theme bg-[#f8fafc] text-slate-900' : 'dark bg-[#070a13] text-slate-100'} selection:bg-blue-600 selection:text-white flex flex-row transition-colors duration-300`}>
+    <div className={`min-h-screen ${theme === 'light' ? 'light-theme bg-[#f4f6f9] text-slate-900' : 'dark bg-[#0b0f19] text-slate-100'} selection:bg-blue-600 selection:text-white flex flex-row transition-colors duration-300`}>
       {/* Accessibility Skip Link */}
       <a href="#main-content" className="skip-link">
         Pular para o conteúdo principal

@@ -285,7 +285,10 @@ export const ProgressView: React.FC<ProgressViewProps> = ({ athlete, onOpenRepor
 
         {/* Comparison Viewer */}
         {viewMode === 'slider' ? (
-          <div className="relative w-full h-80 sm:h-96 rounded-2xl overflow-hidden select-none border border-white/10 shadow-2xl bg-slate-950">
+          <div
+            data-photo-overlay="true"
+            className="relative w-full h-80 sm:h-96 rounded-2xl overflow-hidden select-none border border-slate-200 dark:border-white/10 shadow-lg dark:shadow-2xl bg-slate-950"
+          >
             {/* After Image (Full background) */}
             <img
               src={afterPhoto}

@@ -210,27 +210,22 @@ export const LoginView: React.FC<LoginViewProps> = ({
 
   return (
     <div className="min-h-screen flex items-center justify-center p-4 relative overflow-hidden">
-      {/* Dynamic Background Glows */}
-      <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-cyan-600/15 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-blue-700/15 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute top-1/2 right-1/3 w-64 h-64 bg-violet-600/10 rounded-full blur-3xl pointer-events-none" />
-
       {/* Main Glass Card */}
       <motion.div
-        initial={{ opacity: 0, scale: 0.95, y: 20 }}
+        initial={{ opacity: 0, scale: 0.96, y: 16 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
-        transition={{ duration: 0.4 }}
-        className="w-full max-w-md rounded-3xl liquid-glass border border-white/15 p-6 sm:p-8 shadow-2xl relative z-10 bg-slate-950/80 backdrop-blur-xl text-slate-100 space-y-6"
+        transition={{ duration: 0.35 }}
+        className="w-full max-w-md rounded-3xl liquid-glass border border-slate-200 dark:border-white/10 p-6 sm:p-8 shadow-xl dark:shadow-2xl relative z-10 bg-white dark:bg-[#111827] text-slate-900 dark:text-slate-100 space-y-6"
       >
         {/* Top Bar: Brand, Theme Toggle & Help */}
-        <div className="flex items-center justify-between pb-2 border-b border-white/10">
+        <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-white/10">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-cyan-500 to-blue-600 flex items-center justify-center shadow-md shadow-cyan-950/50">
-              <span className="text-white font-black text-xs tracking-wider">LM</span>
+            <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-blue-600 to-cyan-500 flex items-center justify-center shadow-sm">
+              <span className="keep-white text-white font-black text-xs tracking-wider">LM</span>
             </div>
             <div>
-              <span className="text-xs font-black tracking-tight text-white block">LM TEAM</span>
-              <span className="text-[9px] text-cyan-400 font-bold uppercase tracking-widest block -mt-0.5">
+              <span className="text-xs font-extrabold tracking-tight text-slate-900 dark:text-white block">LM TEAM</span>
+              <span className="text-[9px] text-blue-600 dark:text-cyan-400 font-bold uppercase tracking-widest block -mt-0.5">
                 Consultoria de Alta Performance
               </span>
             </div>
@@ -241,10 +236,14 @@ export const LoginView: React.FC<LoginViewProps> = ({
               <button
                 type="button"
                 onClick={onToggleTheme}
-                className="w-9 h-9 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white flex items-center justify-center transition shrink-0"
+                className="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-white/5 dark:hover:bg-white/10 text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white flex items-center justify-center transition shrink-0"
                 title={theme === 'dark' ? 'Mudar para modo claro' : 'Mudar para modo escuro'}
               >
-                {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400 shrink-0" /> : <Moon className="w-4 h-4 text-cyan-400 shrink-0" />}
+                {theme === 'dark' ? (
+                  <Sun className="w-4 h-4 text-amber-400 shrink-0" />
+                ) : (
+                  <Moon className="w-4 h-4 text-slate-700 shrink-0" />
+                )}
               </button>
             )}
 
@@ -254,20 +253,20 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 soundFx.playClick();
                 setIsHelpModalOpen(true);
               }}
-              className="w-9 h-9 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white flex items-center justify-center transition shrink-0"
+              className="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-white/5 dark:hover:bg-white/10 text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white flex items-center justify-center transition shrink-0"
               title="Informações de Acesso"
             >
-              <HelpCircle className="w-4 h-4 text-slate-400 hover:text-cyan-400 shrink-0" />
+              <HelpCircle className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
             </button>
           </div>
         </div>
 
         {/* Header / Subtitle */}
         <div className="text-center space-y-1">
-          <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight">
+          <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">
             {portalArea === 'prescriber' ? 'Acesso da Equipe Técnica' : 'Portal do Aluno'}
           </h2>
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-slate-600 dark:text-slate-400">
             {portalArea === 'prescriber'
               ? 'Painel restrito para Head Coach, Nutricionistas, Médicos e Administradores.'
               : 'Entre com seu telefone e a senha gerada pelo seu treinador/prescritor.'}
@@ -275,7 +274,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
         </div>
 
         {/* Portal Area Switcher (Aluno vs Prescritor/Admin) */}
-        <div className="flex items-center p-1 rounded-2xl bg-white/5 border border-white/10">
+        <div className="flex items-center p-1 rounded-2xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10">
           <button
             type="button"
             onClick={() => {
@@ -286,8 +285,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
             }}
             className={`flex-1 py-2.5 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 ${
               portalArea === 'athlete'
-                ? 'bg-gradient-to-r from-cyan-500 to-blue-600 text-white shadow-lg shadow-cyan-900/30'
-                : 'text-slate-400 hover:text-white'
+                ? 'keep-white bg-blue-600 text-white shadow-sm'
+                : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
             }`}
           >
             <User className="w-4 h-4" />
@@ -304,11 +303,15 @@ export const LoginView: React.FC<LoginViewProps> = ({
             }}
             className={`flex-1 py-2.5 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 ${
               portalArea === 'prescriber'
-                ? 'bg-gradient-to-r from-violet-600 to-indigo-600 text-white shadow-lg shadow-violet-900/30'
-                : 'text-slate-400 hover:text-white'
+                ? 'keep-white bg-blue-600 text-white shadow-sm'
+                : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
             }`}
           >
-            <ShieldAlert className="w-4 h-4 text-violet-300" />
+            <ShieldAlert
+              className={`w-4 h-4 ${
+                portalArea === 'prescriber' ? 'text-white' : 'text-slate-500 dark:text-slate-400'
+              }`}
+            />
             <span>Prescritor & Admin</span>
           </button>
         </div>
@@ -320,9 +323,9 @@ export const LoginView: React.FC<LoginViewProps> = ({
               initial={{ opacity: 0, height: 0, marginBottom: 0 }}
               animate={{ opacity: 1, height: 'auto', marginBottom: 12 }}
               exit={{ opacity: 0, height: 0, marginBottom: 0 }}
-              className="p-3.5 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs flex items-start gap-2.5"
+              className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs flex items-start gap-2.5"
             >
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-400" />
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600 dark:text-rose-400" />
               <span className="leading-tight">{errorMessage}</span>
             </motion.div>
           )}
@@ -332,9 +335,9 @@ export const LoginView: React.FC<LoginViewProps> = ({
               initial={{ opacity: 0, height: 0, marginBottom: 0 }}
               animate={{ opacity: 1, height: 'auto', marginBottom: 12 }}
               exit={{ opacity: 0, height: 0, marginBottom: 0 }}
-              className="p-3.5 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs flex items-start gap-2.5"
+              className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs flex items-start gap-2.5"
             >
-              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-400" />
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400" />
               <span className="leading-tight">{successMessage}</span>
             </motion.div>
           )}
@@ -347,16 +350,16 @@ export const LoginView: React.FC<LoginViewProps> = ({
           <form onSubmit={handleAthleteLogin} className="space-y-4">
             {/* Telefone / WhatsApp */}
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-200 flex items-center justify-between">
+              <label className="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center justify-between">
                 <span className="flex items-center gap-1.5">
-                  <Phone className="w-3.5 h-3.5 text-cyan-400" />
+                  <Phone className="w-3.5 h-3.5 text-blue-600 dark:text-cyan-400" />
                   <span>Telefone Celular (WhatsApp)</span>
                 </span>
-                <span className="text-[10px] text-cyan-400 font-mono">ID de Acesso</span>
+                <span className="text-[10px] text-blue-600 dark:text-cyan-400 font-mono">ID de Acesso</span>
               </label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                  <Phone className="w-4 h-4 text-cyan-400/80" />
+                  <Phone className="w-4 h-4 text-blue-600/80 dark:text-cyan-400/80" />
                 </div>
                 <input
                   type="tel"
@@ -369,7 +372,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                   maxLength={15}
                   required
                   autoFocus
-                  className="w-full pl-10 pr-4 py-3 rounded-2xl bg-slate-900/90 border border-white/15 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-500/20 text-white font-mono text-sm tracking-wide transition placeholder:text-slate-500 outline-none"
+                  className="w-full pl-10 pr-4 py-3 rounded-2xl bg-slate-50 dark:bg-slate-900/90 border border-slate-300 dark:border-white/15 focus:border-blue-500 dark:focus:border-cyan-400 focus:ring-2 focus:ring-blue-500/20 text-slate-900 dark:text-white font-mono text-sm tracking-wide transition placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none"
                 />
               </div>
             </div>
@@ -377,18 +380,18 @@ export const LoginView: React.FC<LoginViewProps> = ({
             {/* Senha de Acesso Gerada pelo Prescritor */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <label className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
-                  <Lock className="w-3.5 h-3.5 text-cyan-400" />
+                <label className="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                  <Lock className="w-3.5 h-3.5 text-blue-600 dark:text-cyan-400" />
                   <span>Senha de Acesso</span>
                 </label>
-                <span className="text-[10px] text-slate-400">
+                <span className="text-[10px] text-slate-500 dark:text-slate-400">
                   Fornecida pelo Prescritor
                 </span>
               </div>
 
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                  <KeyRound className="w-4 h-4 text-cyan-400/80" />
+                  <KeyRound className="w-4 h-4 text-blue-600/80 dark:text-cyan-400/80" />
                 </div>
                 <input
                   type={showAthletePassword ? 'text' : 'password'}
@@ -399,7 +402,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                   }}
                   placeholder="Senha fornecida pelo treinador"
                   required
-                  className="w-full pl-10 pr-11 py-3 rounded-2xl bg-slate-900/90 border border-white/15 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-500/20 text-white text-sm transition placeholder:text-slate-500 outline-none font-mono"
+                  className="w-full pl-10 pr-11 py-3 rounded-2xl bg-slate-50 dark:bg-slate-900/90 border border-slate-300 dark:border-white/15 focus:border-blue-500 dark:focus:border-cyan-400 focus:ring-2 focus:ring-blue-500/20 text-slate-900 dark:text-white text-sm transition placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none font-mono"
                 />
                 <button
                   type="button"
@@ -407,7 +410,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                     soundFx.playClick();
                     setShowAthletePassword(!showAthletePassword);
                   }}
-                  className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-white transition"
+                  className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-700 dark:hover:text-white transition"
                   title={showAthletePassword ? 'Ocultar senha' : 'Ver senha'}
                 >
                   {showAthletePassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -416,8 +419,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
             </div>
 
             {/* Explanatory security callout */}
-            <div className="p-3 rounded-2xl bg-cyan-500/10 border border-cyan-500/20 text-cyan-300 text-[11px] flex items-start gap-2">
-              <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5 text-cyan-400" />
+            <div className="p-3 rounded-2xl bg-blue-50 dark:bg-cyan-500/10 border border-blue-200 dark:border-cyan-500/20 text-blue-800 dark:text-cyan-300 text-[11px] flex items-start gap-2">
+              <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5 text-blue-600 dark:text-cyan-400" />
               <span>
                 O cadastro e senha de acesso são gerados exclusivamente pelo seu treinador ou nutricionista.
               </span>
@@ -427,7 +430,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
             <button
               type="submit"
               disabled={isAuthenticating}
-              className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-cyan-500 via-blue-600 to-indigo-600 hover:from-cyan-400 hover:via-blue-500 hover:to-indigo-500 text-white font-black text-sm tracking-wide shadow-xl shadow-cyan-900/30 active:scale-[0.99] transition flex items-center justify-center gap-2 disabled:opacity-60"
+              className="keep-white w-full py-3.5 rounded-2xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-sm tracking-wide shadow-md shadow-blue-600/20 active:scale-[0.99] transition flex items-center justify-center gap-2 disabled:opacity-60"
             >
               {isAuthenticating ? (
                 <>
@@ -452,14 +455,14 @@ export const LoginView: React.FC<LoginViewProps> = ({
             {prescriberAuthMode === 'login' ? (
               <form onSubmit={handlePrescriberLogin} className="space-y-4">
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
-                    <Mail className="w-3.5 h-3.5 text-violet-400" />
+                  <label className="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                    <Mail className="w-3.5 h-3.5 text-blue-600 dark:text-cyan-400" />
                     <span>E-mail Corporativo</span>
                   </label>
 
                   <div className="relative">
                     <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                      <Mail className="w-4 h-4 text-violet-400/80" />
+                      <Mail className="w-4 h-4 text-blue-600/80 dark:text-cyan-400/80" />
                     </div>
                     <input
                       type="email"
@@ -471,15 +474,15 @@ export const LoginView: React.FC<LoginViewProps> = ({
                       placeholder="seu.email@lmteam.com.br"
                       required
                       autoFocus
-                      className="w-full pl-10 pr-4 py-3 rounded-2xl bg-slate-900/90 border border-white/15 focus:border-violet-400 focus:ring-2 focus:ring-violet-500/20 text-white text-sm transition placeholder:text-slate-500 outline-none"
+                      className="w-full pl-10 pr-4 py-3 rounded-2xl bg-slate-50 dark:bg-slate-900/90 border border-slate-300 dark:border-white/15 focus:border-blue-500 dark:focus:border-cyan-400 focus:ring-2 focus:ring-blue-500/20 text-slate-900 dark:text-white text-sm transition placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none"
                     />
                   </div>
                 </div>
 
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <label className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
-                      <Lock className="w-3.5 h-3.5 text-violet-400" />
+                    <label className="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                      <Lock className="w-3.5 h-3.5 text-blue-600 dark:text-cyan-400" />
                       <span>Senha de Acesso Profissional</span>
                     </label>
                     <button
@@ -490,7 +493,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                         setSuccessMessage(null);
                         setPrescriberAuthMode('forgot_password');
                       }}
-                      className="text-[10px] text-violet-400 hover:text-violet-300 font-semibold transition"
+                      className="text-[10px] text-blue-600 hover:text-blue-500 dark:text-cyan-400 dark:hover:text-cyan-300 font-semibold transition"
                     >
                       Redefinir senha
                     </button>
@@ -498,7 +501,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
 
                   <div className="relative">
                     <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                      <KeyRound className="w-4 h-4 text-violet-400/80" />
+                      <KeyRound className="w-4 h-4 text-blue-600/80 dark:text-cyan-400/80" />
                     </div>
                     <input
                       type={showPrescriberPassword ? 'text' : 'password'}
@@ -509,7 +512,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                       }}
                       placeholder="Senha do Firebase Authentication"
                       required
-                      className="w-full pl-10 pr-11 py-3 rounded-2xl bg-slate-900/90 border border-white/15 focus:border-violet-400 focus:ring-2 focus:ring-violet-500/20 text-white text-sm transition placeholder:text-slate-500 outline-none"
+                      className="w-full pl-10 pr-11 py-3 rounded-2xl bg-slate-50 dark:bg-slate-900/90 border border-slate-300 dark:border-white/15 focus:border-blue-500 dark:focus:border-cyan-400 focus:ring-2 focus:ring-blue-500/20 text-slate-900 dark:text-white text-sm transition placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none"
                     />
                     <button
                       type="button"
@@ -517,7 +520,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                         soundFx.playClick();
                         setShowPrescriberPassword(!showPrescriberPassword);
                       }}
-                      className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-white transition"
+                      className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-700 dark:hover:text-white transition"
                       title={showPrescriberPassword ? 'Ocultar senha' : 'Ver senha'}
                     >
                       {showPrescriberPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -528,7 +531,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 <button
                   type="submit"
                   disabled={isAuthenticating}
-                  className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-violet-600 via-indigo-600 to-purple-600 hover:from-violet-500 hover:via-indigo-500 hover:to-purple-500 text-white font-black text-sm tracking-wide shadow-xl shadow-violet-950/40 active:scale-[0.99] transition flex items-center justify-center gap-2 disabled:opacity-60"
+                  className="keep-white w-full py-3.5 rounded-2xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-sm tracking-wide shadow-md shadow-blue-600/20 active:scale-[0.99] transition flex items-center justify-center gap-2 disabled:opacity-60"
                 >
                   {isAuthenticating ? (
                     <>
@@ -546,7 +549,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
             ) : (
               <form onSubmit={handlePrescriberPasswordReset} className="space-y-4">
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-200">
+                  <label className="text-xs font-bold text-slate-700 dark:text-slate-200">
                     E-mail do Prescritor / Administrador
                   </label>
                   <input
@@ -559,7 +562,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                     placeholder="seu.email@lmteam.com.br"
                     required
                     autoFocus
-                    className="w-full px-4 py-3 rounded-2xl bg-slate-900/90 border border-white/15 focus:border-violet-400 text-white text-sm outline-none"
+                    className="w-full px-4 py-3 rounded-2xl bg-slate-50 dark:bg-slate-900/90 border border-slate-300 dark:border-white/15 focus:border-blue-500 dark:focus:border-cyan-400 text-slate-900 dark:text-white text-sm outline-none placeholder:text-slate-400 dark:placeholder:text-slate-500"
                   />
                 </div>
 
@@ -571,7 +574,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                       setSuccessMessage(null);
                       setPrescriberAuthMode('login');
                     }}
-                    className="px-4 py-3 rounded-2xl bg-white/5 hover:bg-white/10 text-slate-300 text-xs font-bold transition"
+                    className="px-4 py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 dark:bg-white/5 dark:hover:bg-white/10 text-slate-700 dark:text-slate-300 text-xs font-bold transition"
                   >
                     Voltar
                   </button>
@@ -579,7 +582,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                   <button
                     type="submit"
                     disabled={isAuthenticating || !prescriberEmail.trim()}
-                    className="flex-1 py-3 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-black text-xs shadow-xl shadow-indigo-950/40 flex items-center justify-center gap-2 disabled:opacity-50 transition"
+                    className="keep-white flex-1 py-3 rounded-2xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow-md shadow-blue-600/20 flex items-center justify-center gap-2 disabled:opacity-50 transition"
                   >
                     {isAuthenticating ? (
                       <>
@@ -595,8 +598,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
                   </button>
                 </div>
 
-                <p className="text-[11px] text-slate-400 text-center leading-relaxed">
-                  O e-mail oficial de redefinição é enviado pelo Firebase Auth. Caso não localize na caixa principal, consulte a pasta de <strong className="text-slate-300 font-semibold">Spam ou Lixo Eletrônico</strong>.
+                <p className="text-[11px] text-slate-600 dark:text-slate-400 text-center leading-relaxed">
+                  O e-mail oficial de redefinição é enviado pelo Firebase Auth. Caso não localize na caixa principal, consulte a pasta de <strong className="text-slate-800 dark:text-slate-300 font-semibold">Spam ou Lixo Eletrônico</strong>.
                 </p>
               </form>
             )}
@@ -612,17 +615,17 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 soundFx.playClick();
                 onOpenInstallApp();
               }}
-              className="px-4 py-2 rounded-2xl bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 text-xs font-bold transition shadow-lg shadow-cyan-950/30 flex items-center gap-2"
+              className="px-4 py-2 rounded-2xl bg-slate-100 hover:bg-slate-200 dark:bg-white/5 dark:hover:bg-white/10 text-slate-800 dark:text-cyan-300 border border-slate-200 dark:border-white/15 text-xs font-bold transition shadow-sm flex items-center gap-2"
             >
-              <Smartphone className="w-4 h-4 text-cyan-400" />
+              <Smartphone className="w-4 h-4 text-blue-600 dark:text-cyan-400" />
               <span>Instalar Aplicativo no Celular (PWA)</span>
             </button>
           </div>
         )}
 
         {/* Security Badge */}
-        <div className="flex items-center justify-center gap-2 text-center text-xs text-slate-500">
-          <ShieldCheck className="w-3.5 h-3.5 text-teal-400" />
+        <div className="flex items-center justify-center gap-2 text-center text-xs text-slate-500 dark:text-slate-400">
+          <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-teal-400" />
           <span>LM Team Consultoria • Acesso Seguro Zero-Trust</span>
         </div>
       </motion.div>
@@ -636,37 +639,37 @@ export const LoginView: React.FC<LoginViewProps> = ({
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setIsHelpModalOpen(false)}
-              className="fixed inset-0 bg-slate-950/80 backdrop-blur-md"
+              className="fixed inset-0 bg-slate-950/50 dark:bg-slate-950/80 backdrop-blur-md"
             />
             <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 15 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 15 }}
-              className="relative w-full max-w-md rounded-3xl liquid-glass border border-white/15 p-6 shadow-2xl bg-slate-900/95 text-slate-100 z-10 space-y-4"
+              className="relative w-full max-w-md rounded-3xl liquid-glass border border-slate-200 dark:border-white/15 p-6 shadow-2xl bg-white dark:bg-[#111827]/95 text-slate-900 dark:text-slate-100 z-10 space-y-4"
             >
-              <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <div className="flex items-center justify-between border-b border-slate-200 dark:border-white/10 pb-3">
                 <div className="flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-cyan-400" />
-                  <h3 className="text-base font-black text-white">Como Funciona o Acesso?</h3>
+                  <Sparkles className="w-4 h-4 text-blue-600 dark:text-cyan-400" />
+                  <h3 className="text-base font-extrabold text-slate-900 dark:text-white">Como Funciona o Acesso?</h3>
                 </div>
                 <button
                   onClick={() => setIsHelpModalOpen(false)}
-                  className="p-1.5 rounded-xl text-slate-400 hover:text-white transition"
+                  className="p-1.5 rounded-xl text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <div className="space-y-3 text-xs text-slate-300">
-                <div className="p-3 rounded-xl bg-cyan-500/10 border border-cyan-500/20 space-y-1">
-                  <p className="font-bold text-cyan-300">📱 Acesso do Aluno:</p>
+              <div className="space-y-3 text-xs text-slate-700 dark:text-slate-300">
+                <div className="p-3 rounded-xl bg-blue-50 dark:bg-cyan-500/10 border border-blue-200 dark:border-cyan-500/20 space-y-1">
+                  <p className="font-bold text-blue-800 dark:text-cyan-300">📱 Acesso do Aluno:</p>
                   <p>
                     O acesso do atleta é realizado unicamente com o <strong>Telefone/WhatsApp</strong> e a <strong>Senha gerada pelo seu prescritor</strong> no momento da sua matrícula ou avaliação.
                   </p>
                 </div>
 
-                <div className="p-3 rounded-xl bg-violet-500/10 border border-violet-500/20 space-y-1">
-                  <p className="font-bold text-violet-300">🛡️ Acesso de Prescritores & Admins:</p>
+                <div className="p-3 rounded-xl bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-200 dark:border-indigo-500/20 space-y-1">
+                  <p className="font-bold text-indigo-800 dark:text-indigo-300">🛡️ Acesso de Prescritores & Admins:</p>
                   <p>
                     Profissionais e Administradores autenticam-se com <strong>E-mail corporativo</strong> e <strong>Senha oficial</strong> via Firebase Authentication.
                   </p>
@@ -676,7 +679,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
               <button
                 type="button"
                 onClick={() => setIsHelpModalOpen(false)}
-                className="w-full py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-bold transition"
+                className="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-white/10 dark:hover:bg-white/15 text-slate-800 dark:text-white text-xs font-bold transition"
               >
                 Entendi
               </button>

@@ -345,13 +345,13 @@ export const CoachView: React.FC<CoachViewProps> = ({
                 <Camera className="w-5 h-5 text-cyan-300" />
                 <span className="text-[9px] font-bold uppercase tracking-wider mt-0.5">Foto</span>
               </div>
-              <span className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-slate-950 flex items-center justify-center border border-white/20">
+              <span className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-white dark:bg-[#0f1624] flex items-center justify-center border border-slate-200 dark:border-white/15">
                 {currentPrescriber.isAdmin ? (
-                  <ShieldAlert className="w-3.5 h-3.5 text-violet-400" />
+                  <ShieldAlert className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />
                 ) : currentPrescriber.isMaster ? (
-                  <Crown className="w-3.5 h-3.5 text-amber-400" />
+                  <Crown className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                 ) : (
-                  <UserCheck className="w-3.5 h-3.5 text-blue-400" />
+                  <UserCheck className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
                 )}
               </span>
             </div>
@@ -359,12 +359,12 @@ export const CoachView: React.FC<CoachViewProps> = ({
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <span
-                  className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider shadow-sm flex items-center gap-1 ${
+                  className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 border ${
                     currentPrescriber.isAdmin
-                      ? 'bg-gradient-to-r from-violet-600 to-indigo-600 text-white'
+                      ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-400/25'
                       : currentPrescriber.isMaster
-                      ? 'bg-gradient-to-r from-amber-600 to-orange-600 text-white'
-                      : 'bg-indigo-600 text-white'
+                      ? 'bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-400/25'
+                      : 'bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-white/15'
                   }`}
                 >
                   {currentPrescriber.isAdmin ? (
@@ -381,13 +381,13 @@ export const CoachView: React.FC<CoachViewProps> = ({
                     </>
                   )}
                 </span>
-                <span className="text-xs text-indigo-300 font-semibold">{currentPrescriber.roleType}</span>
+                <span className="text-xs text-blue-600 dark:text-indigo-300 font-semibold">{currentPrescriber.roleType}</span>
               </div>
 
-              <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight mt-1">
+              <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight mt-1">
                 {currentPrescriber.name}
               </h2>
-              <p className="text-xs text-slate-300 mt-1 max-w-xl">
+              <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 max-w-xl">
                 {currentPrescriber.isAdmin
                   ? '🛡️ Acesso Pleno de Administrador: você pode cadastrar prescritores, promovê-los a Master e gerenciar toda a equipe.'
                   : currentPrescriber.isMaster
@@ -400,10 +400,10 @@ export const CoachView: React.FC<CoachViewProps> = ({
           {/* Quick Actions & Navigation Tabs */}
           <div className="flex flex-wrap items-center gap-3">
             {/* Action buttons */}
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 onClick={handleOpenNewStudent}
-                className="px-4 py-2.5 rounded-2xl bg-gradient-to-r from-indigo-600 via-blue-600 to-cyan-500 hover:from-indigo-500 hover:via-blue-500 hover:to-cyan-400 text-white text-xs font-black shadow-xl shadow-indigo-950/60 transition flex items-center gap-1.5 border border-cyan-400/30"
+                className="keep-white px-4 py-2.5 rounded-2xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow-md shadow-blue-600/20 transition flex items-center gap-1.5 border border-blue-500/40"
               >
                 <UserPlus className="w-3.5 h-3.5" />
                 <span>+ Novo Aluno</span>
@@ -412,9 +412,9 @@ export const CoachView: React.FC<CoachViewProps> = ({
               {isCurrentUserMaster && (
                 <button
                   onClick={handleOpenNewPrescriber}
-                  className="px-4 py-2.5 rounded-2xl bg-gradient-to-r from-purple-600 via-indigo-600 to-violet-700 hover:from-purple-500 hover:to-violet-600 text-white text-xs font-black shadow-xl shadow-purple-950/60 transition flex items-center gap-1.5 border border-purple-400/30"
+                  className="px-4 py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 dark:bg-white/10 dark:hover:bg-white/15 text-slate-800 dark:text-white text-xs font-bold border border-slate-200 dark:border-white/15 shadow-sm transition flex items-center gap-1.5"
                 >
-                  <Crown className="w-3.5 h-3.5 text-amber-300" />
+                  <Crown className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                   <span>+ Novo Prescritor</span>
                 </button>
               )}
@@ -431,10 +431,10 @@ export const CoachView: React.FC<CoachViewProps> = ({
                     type: 'athlete'
                   });
                 }}
-                className="px-4 py-2.5 rounded-2xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white text-xs font-black shadow-xl shadow-violet-950/60 transition flex items-center gap-1.5 border border-violet-400/30"
+                className="px-4 py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 dark:bg-white/10 dark:hover:bg-white/15 text-slate-800 dark:text-white text-xs font-bold border border-slate-200 dark:border-white/15 shadow-sm transition flex items-center gap-1.5"
                 title="Gerador de Link Direto de Redefinição de Senha para Envio via WhatsApp"
               >
-                <KeyRound className="w-3.5 h-3.5 text-violet-200" />
+                <KeyRound className="w-3.5 h-3.5 text-blue-600 dark:text-cyan-400" />
                 <span>Gerador de Link Direto</span>
               </button>
 
@@ -444,7 +444,7 @@ export const CoachView: React.FC<CoachViewProps> = ({
                     soundFx.playClick();
                     setIsAuditLogsModalOpen(true);
                   }}
-                  className="px-3.5 py-2.5 rounded-2xl bg-cyan-100 hover:bg-cyan-200 dark:bg-slate-800/80 dark:hover:bg-slate-700/80 text-cyan-900 dark:text-cyan-300 text-xs font-bold border border-cyan-300 dark:border-cyan-500/30 shadow-lg transition flex items-center gap-1.5"
+                  className="px-3.5 py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 dark:bg-white/10 dark:hover:bg-white/15 text-slate-800 dark:text-white text-xs font-bold border border-slate-200 dark:border-white/15 shadow-sm transition flex items-center gap-1.5"
                   title="Visualizar Trilha de Auditoria e Governança do Backend"
                 >
                   <ShieldCheck className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
@@ -458,7 +458,7 @@ export const CoachView: React.FC<CoachViewProps> = ({
                     soundFx.playClick();
                     onOpenLgpdModal();
                   }}
-                  className="px-3.5 py-2.5 rounded-2xl bg-emerald-100 hover:bg-emerald-200 dark:bg-slate-800/80 dark:hover:bg-slate-700/80 text-emerald-900 dark:text-emerald-300 text-xs font-bold border border-emerald-300 dark:border-emerald-500/30 shadow-lg transition flex items-center gap-1.5"
+                  className="px-3.5 py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 dark:bg-white/10 dark:hover:bg-white/15 text-slate-800 dark:text-white text-xs font-bold border border-slate-200 dark:border-white/15 shadow-sm transition flex items-center gap-1.5"
                   title="Conformidade LGPD: Portabilidade e Anonimização de Titulares"
                 >
                   <Shield className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />

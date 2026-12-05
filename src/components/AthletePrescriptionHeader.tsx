@@ -37,7 +37,7 @@ export const AthletePrescriptionHeader: React.FC<AthletePrescriptionHeaderProps>
   return (
     <div className="space-y-2 mb-4">
       {/* Main Header Container */}
-      <div className="p-4 sm:p-5 rounded-2xl liquid-glass border border-slate-200 dark:border-white/10 bg-white/90 dark:bg-slate-900/80 shadow-lg relative overflow-hidden">
+      <div className="p-4 sm:p-5 rounded-2xl liquid-glass border border-slate-200 dark:border-white/10 bg-white dark:bg-[#111827]/90 shadow-sm relative overflow-hidden">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           {/* Athlete Identification Section */}
           <div className="flex items-center gap-3.5">
@@ -134,14 +134,14 @@ export const AthletePrescriptionHeader: React.FC<AthletePrescriptionHeaderProps>
 
         {/* Blocking Loading Notice */}
         {isLoading && (
-          <div className="mt-3 pt-3 border-t border-amber-500/20 flex items-center justify-between gap-3 text-xs text-amber-300 bg-amber-500/10 -mx-4 -mb-4 sm:-mx-5 sm:-mb-5 p-3 rounded-b-2xl">
+          <div className="mt-3 pt-3 border-t border-amber-200 dark:border-amber-500/20 flex items-center justify-between gap-3 text-xs text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-500/10 -mx-4 -mb-4 sm:-mx-5 sm:-mb-5 p-3 rounded-b-2xl">
             <div className="flex items-center gap-2 font-semibold">
-              <Lock className="w-4 h-4 text-amber-400 shrink-0" />
+              <Lock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
               <span>
                 Carregando dados correspondentes de {athlete.name}. Edição temporariamente bloqueada.
               </span>
             </div>
-            <RefreshCw className="w-3.5 h-3.5 animate-spin text-amber-400 shrink-0" />
+            <RefreshCw className="w-3.5 h-3.5 animate-spin text-amber-600 dark:text-amber-400 shrink-0" />
           </div>
         )}
       </div>
@@ -150,15 +150,15 @@ export const AthletePrescriptionHeader: React.FC<AthletePrescriptionHeaderProps>
       {syncState === 'falha' && (
         <div
           role="alert"
-          className="p-3.5 rounded-xl bg-rose-950/70 border border-rose-500/40 text-rose-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg"
+          className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/70 border border-rose-200 dark:border-rose-500/40 text-rose-800 dark:text-rose-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm dark:shadow-lg"
         >
           <div className="flex items-start sm:items-center gap-2.5">
-            <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5 sm:mt-0" />
+            <AlertTriangle className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5 sm:mt-0" />
             <div>
-              <p className="text-xs font-bold text-rose-100">
+              <p className="text-xs font-bold text-rose-900 dark:text-rose-100">
                 Ocorreu uma falha na persistência remota
               </p>
-              <p className="text-[11px] text-rose-300">
+              <p className="text-[11px] text-rose-700 dark:text-rose-300">
                 {errorMessage ||
                   'Não foi possível confirmar a sincronização com o Firestore. Os dados permanecem salvos em cache offline.'}
               </p>
@@ -169,7 +169,7 @@ export const AthletePrescriptionHeader: React.FC<AthletePrescriptionHeaderProps>
             <button
               type="button"
               onClick={onRetry}
-              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-black bg-rose-600 hover:bg-rose-500 text-white transition shadow shrink-0 self-end sm:self-auto cursor-pointer"
+              className="keep-white inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white transition shadow-sm shrink-0 self-end sm:self-auto cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" /> Tentar novamente
             </button>

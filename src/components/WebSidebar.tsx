@@ -75,14 +75,14 @@ export const WebSidebar: React.FC<WebSidebarProps> = ({
         isCollapsed ? 'w-20' : 'w-72'
       } ${
         isLight
-          ? 'bg-white/90 border-slate-200 shadow-xl shadow-slate-200/40 backdrop-blur-2xl text-slate-800'
-          : 'bg-slate-950/80 border-white/10 shadow-2xl backdrop-blur-2xl text-slate-200'
+          ? 'bg-white border-slate-200/80 text-slate-800'
+          : 'bg-[#0f1624] border-white/10 text-slate-200'
       }`}
     >
       {/* Athlete Profile Snippet */}
       <div
         className={`p-3 border-b ${
-          isLight ? 'border-slate-200' : 'border-white/10'
+          isLight ? 'border-slate-200/80' : 'border-white/10'
         } ${isCollapsed ? 'flex flex-col items-center gap-2' : 'flex items-center justify-between gap-2'}`}
       >
         <button
@@ -95,8 +95,8 @@ export const WebSidebar: React.FC<WebSidebarProps> = ({
             isCollapsed ? 'w-full justify-center' : 'flex-1 min-w-0'
           } ${
             isLight
-              ? 'bg-slate-100 hover:bg-slate-200 border border-slate-200'
-              : 'bg-white/5 hover:bg-white/10 border border-white/5'
+              ? 'bg-slate-50 hover:bg-slate-100 border border-slate-200/80'
+              : 'bg-white/[0.04] hover:bg-white/[0.08] border border-white/10'
           }`}
           title="Ver perfil e ficha do atleta (Tecla 2)"
         >
@@ -104,10 +104,12 @@ export const WebSidebar: React.FC<WebSidebarProps> = ({
             <img
               src={currentAthlete.avatar}
               alt=""
-              className="w-10 h-10 rounded-xl object-cover ring-2 ring-blue-500/40"
+              className="w-10 h-10 rounded-xl object-cover ring-1 ring-blue-500/40"
             />
             <span
-              className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 border-2 border-slate-950"
+              className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 border-2 ${
+                isLight ? 'border-white' : 'border-[#0f1624]'
+              }`}
               aria-hidden="true"
             />
           </div>
@@ -149,7 +151,7 @@ export const WebSidebar: React.FC<WebSidebarProps> = ({
           className={`p-2 rounded-xl transition shrink-0 min-w-[36px] min-h-[36px] flex items-center justify-center ${
             isLight
               ? 'bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900'
-              : 'bg-white/5 hover:bg-white/15 text-slate-400 hover:text-white'
+              : 'bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white'
           }`}
           aria-label={isCollapsed ? 'Expandir barra lateral' : 'Recolher barra lateral'}
           title={isCollapsed ? 'Expandir barra lateral' : 'Recolher barra lateral'}
@@ -166,10 +168,10 @@ export const WebSidebar: React.FC<WebSidebarProps> = ({
             soundFx.playClick();
             onOpenCommandPalette();
           }}
-          className={`w-full flex items-center justify-between px-3 py-2.5 rounded-2xl border transition text-xs min-h-[44px] ${
+          className={`w-full flex items-center justify-between px-3 py-2.5 rounded-2xl border transition text-xs min-h-[42px] ${
             isLight
-              ? 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700 font-medium'
-              : 'bg-white/5 hover:bg-white/10 border-white/10 text-slate-300 hover:text-white'
+              ? 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-600 hover:text-slate-900 font-medium'
+              : 'bg-white/[0.04] hover:bg-white/[0.08] border-white/10 text-slate-300 hover:text-white'
           }`}
           title="Buscar ou executar comando (Ctrl + K)"
         >
@@ -181,7 +183,7 @@ export const WebSidebar: React.FC<WebSidebarProps> = ({
             <kbd
               className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono border ${
                 isLight
-                  ? 'bg-slate-200 text-slate-700 border-slate-300'
+                  ? 'bg-slate-200/80 text-slate-700 border-slate-300'
                   : 'bg-white/10 text-slate-300 border-white/10'
               }`}
             >
@@ -192,11 +194,11 @@ export const WebSidebar: React.FC<WebSidebarProps> = ({
       </div>
 
       {/* Main Navigation Modules */}
-      <nav aria-label="Menu principal" className="flex-1 overflow-y-auto p-3 space-y-1.5 no-scrollbar">
+      <nav aria-label="Menu principal" className="flex-1 overflow-y-auto p-3 space-y-1 no-scrollbar">
         <div className="px-2 py-1">
           {!isCollapsed && (
             <span
-              className={`text-[10px] uppercase font-black tracking-wider ${
+              className={`text-[10px] uppercase font-bold tracking-wider ${
                 isLight ? 'text-slate-500' : 'text-slate-400'
               }`}
             >
@@ -220,14 +222,14 @@ export const WebSidebar: React.FC<WebSidebarProps> = ({
                 soundFx.playClick();
                 onSelectModule(item.id);
               }}
-              className={`relative w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl font-medium transition-all group min-h-[44px] ${
+              className={`relative w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl font-medium transition-all group min-h-[42px] ${
                 isActive
                   ? isLight
-                    ? 'text-slate-950 font-bold shadow-sm'
-                    : 'text-white font-bold shadow-lg'
+                    ? 'text-slate-950 font-semibold'
+                    : 'text-white font-semibold'
                   : isLight
-                  ? 'text-slate-700 hover:text-slate-950 hover:bg-slate-100'
-                  : 'text-slate-300 hover:text-white hover:bg-white/5'
+                  ? 'text-slate-700 hover:text-slate-950 hover:bg-slate-100/80'
+                  : 'text-slate-300 hover:text-white hover:bg-white/[0.05]'
               }`}
               title={`${item.label} (Tecla ${item.shortcut})`}
             >
@@ -236,15 +238,10 @@ export const WebSidebar: React.FC<WebSidebarProps> = ({
                 <motion.div
                   layoutId="webSidebarActivePill"
                   className={`absolute inset-0 rounded-2xl border ${
-                    isLight ? 'border-slate-300' : 'border-white/20'
+                    isLight ? 'border-slate-200' : 'border-white/15'
                   }`}
-                  style={{
-                    backgroundColor: bgColor,
-                    boxShadow: isLight
-                      ? `0 2px 10px ${accentColor}25`
-                      : `0 4px 18px ${accentColor}25`
-                  }}
-                  transition={{ type: 'spring', stiffness: 350, damping: 28 }}
+                  style={{ backgroundColor: bgColor }}
+                  transition={{ type: 'spring', stiffness: 360, damping: 30 }}
                 />
               )}
 
@@ -255,7 +252,7 @@ export const WebSidebar: React.FC<WebSidebarProps> = ({
                   color: isActive ? accentColor : undefined
                 }}
               >
-                <Icon className="w-5 h-5" aria-hidden="true" />
+                <Icon className="w-[18px] h-[18px]" aria-hidden="true" />
               </div>
 
               {/* Label */}
@@ -267,7 +264,7 @@ export const WebSidebar: React.FC<WebSidebarProps> = ({
                         ? 'text-slate-950 font-bold'
                         : 'text-white font-bold'
                       : isLight
-                      ? 'text-slate-800'
+                      ? 'text-slate-700'
                       : 'text-slate-200'
                   }`}
                 >
@@ -281,8 +278,8 @@ export const WebSidebar: React.FC<WebSidebarProps> = ({
                   className={`relative z-10 px-1.5 py-0.5 rounded text-[10px] font-mono transition-opacity ${
                     isActive
                       ? isLight
-                        ? 'bg-slate-200 text-slate-900 font-bold'
-                        : 'bg-white/20 text-white'
+                        ? 'bg-white/90 text-slate-800 border border-slate-200 font-bold'
+                        : 'bg-white/15 text-white'
                       : isLight
                       ? 'text-slate-500 bg-slate-100'
                       : 'text-slate-400 opacity-70 group-hover:opacity-100'
@@ -296,7 +293,7 @@ export const WebSidebar: React.FC<WebSidebarProps> = ({
           );
         })}
 
-        {/* User Maintenance & Admin View - Visible to Administrators and Prescribers */}
+        {/* User Maintenance & Admin View - Uniform Styling */}
         {isUserAdminOrCoach && (
           <button
             type="button"
@@ -306,42 +303,65 @@ export const WebSidebar: React.FC<WebSidebarProps> = ({
               soundFx.playClick();
               onSelectModule('coach_admin');
             }}
-            className={`relative w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl font-medium transition-all group min-h-[44px] ${
+            className={`relative w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl font-medium transition-all group min-h-[42px] ${
               activeModule === 'coach_admin'
                 ? isLight
-                  ? 'text-indigo-950 font-bold bg-indigo-50 border border-indigo-300 shadow-sm'
-                  : 'text-white font-bold bg-indigo-900/60 border border-indigo-500/40 shadow-lg'
+                  ? 'text-slate-950 font-semibold'
+                  : 'text-white font-semibold'
                 : isLight
-                ? 'text-indigo-700 hover:text-indigo-950 hover:bg-indigo-50/50'
-                : 'text-indigo-400 hover:text-indigo-200 hover:bg-indigo-950/30'
+                ? 'text-slate-700 hover:text-slate-950 hover:bg-slate-100/80'
+                : 'text-slate-300 hover:text-white hover:bg-white/[0.05]'
             }`}
             title="Manutenção de Usuários (Alunos & Equipe) (Tecla 8)"
           >
             {activeModule === 'coach_admin' && (
               <motion.div
                 layoutId="webSidebarActivePill"
-                className={`absolute inset-0 rounded-2xl ${
-                  isLight
-                    ? 'bg-indigo-100/80 border border-indigo-300'
-                    : 'bg-indigo-900/70 border border-indigo-400/40'
+                className={`absolute inset-0 rounded-2xl border ${
+                  isLight ? 'border-slate-200' : 'border-white/15'
                 }`}
+                style={{
+                  backgroundColor: isLight ? 'rgba(79, 70, 229, 0.10)' : 'rgba(129, 140, 248, 0.14)'
+                }}
+                transition={{ type: 'spring', stiffness: 360, damping: 30 }}
               />
             )}
-            <div className="relative z-10 w-7 h-7 rounded-xl flex items-center justify-center shrink-0">
-              <ShieldAlert className="w-5 h-5 text-indigo-500" aria-hidden="true" />
+            <div
+              className="relative z-10 w-7 h-7 rounded-xl flex items-center justify-center shrink-0 transition-transform group-hover:scale-105"
+              style={{
+                color: activeModule === 'coach_admin' ? (isLight ? '#4f46e5' : '#818cf8') : undefined
+              }}
+            >
+              <ShieldAlert className="w-[18px] h-[18px]" aria-hidden="true" />
             </div>
             {!isCollapsed && (
-              <div className="relative z-10 flex-1 min-w-0 text-left">
-                <span className="block text-xs truncate font-bold">
-                  Manutenção de Usuários
-                </span>
-                <span className={`block text-[10px] truncate ${isLight ? 'text-indigo-600' : 'text-indigo-300/80'}`}>
-                  {currentRole === 'admin' ? 'Alunos, Equipe & Admin' : 'Alunos & Equipe'}
-                </span>
-              </div>
+              <span
+                className={`relative z-10 text-xs truncate flex-1 text-left ${
+                  activeModule === 'coach_admin'
+                    ? isLight
+                      ? 'text-slate-950 font-bold'
+                      : 'text-white font-bold'
+                    : isLight
+                    ? 'text-slate-700'
+                    : 'text-slate-200'
+                }`}
+              >
+                Manutenção de Usuários
+              </span>
             )}
             {!isCollapsed && (
-              <span className="relative z-10 px-1.5 py-0.5 rounded text-[10px] font-mono bg-indigo-500/20 text-indigo-400">
+              <span
+                className={`relative z-10 px-1.5 py-0.5 rounded text-[10px] font-mono transition-opacity ${
+                  activeModule === 'coach_admin'
+                    ? isLight
+                      ? 'bg-white/90 text-slate-800 border border-slate-200 font-bold'
+                      : 'bg-white/15 text-white'
+                    : isLight
+                    ? 'text-slate-500 bg-slate-100'
+                    : 'text-slate-400 opacity-70 group-hover:opacity-100'
+                }`}
+                aria-label="Atalho teclado número 8"
+              >
                 8
               </span>
             )}
@@ -352,7 +372,7 @@ export const WebSidebar: React.FC<WebSidebarProps> = ({
       {/* Bottom Controls / Tools */}
       <div
         className={`p-3 border-t ${
-          isLight ? 'border-slate-200' : 'border-white/10'
+          isLight ? 'border-slate-200/80' : 'border-white/10'
         } space-y-1.5`}
       >
         {/* Sync Status Button */}
